@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年11月30日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">1</span></a>
+  
+  <a href="#other">その他・国際 <span class="count">1</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">11/30 02:36</span>
+    </div>
+
+    
+    <p class="title-ja">ギリシャ当局によると、金曜日以来約2,000人の移民が船でクレタ島に到着している</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c60rk0kgxklzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">About 2,000 migrants arrive in Crete by boat since Friday, Greek officials say</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ギリシャ当局者らによると、週末にかけて約２０００人の移民が北アフリカから小型ボートでギリシャ最大の島クレタ島に到着した。</p><p>サノス・プレブリス移民・亡命大臣は日曜、金曜以来の大規模な移民流入はギリシャにとって今年最も困難な状況だったと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>沿岸警備隊は、土曜日にクレタ島とギリシャ最南端の島ガブドス島付近で移民２人の遺体が発見され、ボートから１０００人以上が救助されたと発表した。</p><p>クレタ島は、中東や北アフリカからヨーロッパを目指す移民にとって重要な玄関口です。</p><p>地元の施設がパンクし、先週末、数百人の移民がクレタ島の首都イラクリオンの体育館に連行された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>About 2,000 migrants arrived on Greece's largest island, Crete, over the weekend via small boats from North Africa, Greek officials have said.</p><p>The large influx of migrants since Friday had been the most difficult of the year for Greece, Migration and Asylum Minister Thanos Plevris said on Sunday.</p><p>More than 1,000 people were rescued from boats near Crete and Greece's southernmost island, Gavdos, where the bodies of two migrants were found on Saturday, the coastguard said.</p><p>Crete is a key gateway for migrants trying to reach Europe from the Middle East and North Africa.</p><p>Hundreds of migrants were taken to a gymnasium in Crete's capital, Heraklion, over the weekend as local facilities were overwhelmed.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c60rk0kgxklzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">11/30 02:36</span>
+    </div>
+
+    
+    <p class="title-ja">午後6時のスペインの投票率は過去40年間で最高となったと当局者が発表</p>
+    <p class="title-en"><a href="https://www.france24.com/en/spanish-vote-turnout-at-6pm-highest-in-40-years-says-officials" target="_blank" rel="noopener">Spanish vote turnout at 6pm highest in 40 years says officials</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>サラ・モリスはスペインのサラマンカから生中継です。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Sarah Morris is live from Salamanca, Spain.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/spanish-vote-turnout-at-6pm-highest-in-40-years-says-officials" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">11/30 02:35</span>
+    </div>
+
+    
+    <p class="title-ja">ギリシャ・クレタ島沖で救助隊が1,000人以上の難民と移民を救う</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/11/29/rescuers-save-over-1000-refugees-and-migrants-off-greeces-crete?traffic_source=rss" target="_blank" rel="noopener">Rescuers save over 1,000 refugees and migrants off Greece’s Crete</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ギリシャ南部のクレタ島で1,000人以上の難民と移民が救出されたが、冬の嵐が迫る中、避難所を見つけるのに苦労している。</p><p>ギリシャ沿岸警備隊当局者はロイター通信に対し、土曜日の別々の作戦で１０００人以上が救助され、残り約７００人が島の海岸に到達したと付け加えた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ギリシャメディアによると、イラクリオンとイエラペトラでは数百人が屋外でキャンプをしており、大雨と強風が月曜日までにクレタ島に到達すると予想されている。</p><p>クレタ島南部の小さな島ガブドス島でボートが岩に衝突し、２人が死亡、４人が負傷したと、サノス・プレブリス移住・亡命大臣が日曜、ギリシャ放送ＳＫＡＩに語った。</p><p>ロイター通信によると、土曜日に２人の遺体が収容された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>More than 1,000 refugees and migrants have been rescued off the southern Greek island of Crete and now face a struggle to find shelter as winter storms loom.</p><p>A Greek coastguard official told Reuters news agency that more than 1,000 people were rescued in separate operations on Saturday, adding that about 700 others reached the island’s shores.</p><p>Hundreds have been camping outdoors in Heraklion and Ierapetra, with heavy rain and gale-force winds expected to reach Crete by Monday, Greek media reported.</p><p>Two people died and four others were injured when their boat struck rocks on Gavdos, a small island south of Crete, Migration and Asylum Minister Thanos Plevris told Greek broadcaster SKAI on Sunday.</p><p>The bodies of the two people were recovered on Saturday, Reuters reported.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/11/29/rescuers-save-over-1000-refugees-and-migrants-off-greeces-crete?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">11/29 07:31</span>
+    </div>
+
+    
+    <p class="title-ja">スペインの今度の選挙が世界にとって重要な理由</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/11/28/nx-s1-6053057-e1/why-spains-upcoming-election-matters-to-the-world" target="_blank" rel="noopener">Why Spain's upcoming election matters to the world</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>最近の記憶の中で最も激しく争われ、二極化した選挙の一つで、スペイン人は日曜日に投票に行く。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Spaniards go to the polls on Sunday in one of most contested – and polarized – elections in recent memory.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/11/28/nx-s1-6053057-e1/why-spains-upcoming-election-matters-to-the-world" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">11/30 03:08</span>
+    </div>
+
+    
+    <p class="title-ja">F1チャンピオンのアントネッリがカタールGPで劇的な勝利を収めたが、破片がラッセルの希望を打ち砕く</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/sports/2026/11/29/f1-champ-antonelli-wins-dramatic-qatar-gp-as-debris-dashes-russells-hopes?traffic_source=rss" target="_blank" rel="noopener">F1 champ Antonelli wins dramatic Qatar GP as debris dashes Russell’s hopes</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>新しいF1(F1)世界チャンピオン、キミ・アントネッリは、ポリスチレンの破片が不運なチームメイト、ジョージ・ラッセルの勝利の望みを打ち砕いた後、メルセデスのカタールGPで優勝した。</p><p>ラッセルはこの20歳のイタリア人をポールポジションから引き離したが、日曜のルサイル・インターナショナル・サーキットでチームがフロントウイングの後ろに詰まった速度を低下させる破片を取り除くのに苦労し、2回目のピットストップで10秒をロスした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この英国人ドライバーは投光照明の下で2位となり、マクラーレンのオスカー・ピアストリが3位、レッドブルの⁠⁠4度チャンピオンのマックス・フェルスタッペンが4位⁠⁠となり、総合2位でシーズンを終えることが確実となった。</p><p>フェラーリはコンストラクターズランキングで2位を確保し、ルイス・ハミルトンが6位、シャルル・ルクレールが7位となった。</p><p>アントネッリはラッセルを抜き去って優勝させるべきかどうかをラジオで繰り返し尋ねたが、その差は大きすぎると言われ、31.4秒という大差をつけてチェッカーフラッグを受け、今季10勝目を挙げた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>New Formula One (F1) world champion ⁠⁠Kimi ⁠⁠Antonelli has won the Qatar Grand Prix for Mercedes after a ⁠⁠piece of polystyrene debris dashed his luckless teammate George Russell’s hopes ⁠⁠of victory.</p><p>Russell had led the 20-year-old Italian away from pole position but lost 10 seconds on his second pit stop as the team struggled to clear speed-sapping debris lodged behind the car’s front wing at the Lusail International Circuit on Sunday.</p><p>The British driver finished second under the floodlights with McLaren’s Oscar Piastri third and Red Bull’s ⁠⁠four-time champion Max Verstappen fourth ⁠⁠to guarantee he ends the season as overall runner-up.</p><p>Ferrari secured second place in the constructors’ ⁠⁠standings, with Lewis Hamilton sixth and Charles Leclerc seventh.</p><p>Antonelli ⁠⁠repeatedly asked over the ⁠⁠radio whether he should let Russell past to take the win, but was told the gap ‌‌was too great and took the chequered flag a mighty 31.4 seconds ‌‌clear ‌‌for his 10th victory of the season.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/sports/2026/11/29/f1-champ-antonelli-wins-dramatic-qatar-gp-as-debris-dashes-russells-hopes?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">11/30 02:46</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルのアイゼンコット氏、ネタニヤフ首相との会談後、統一政府の選択肢を軽視</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261129-israel-eisenkot-downplays-unity-governement-option" target="_blank" rel="noopener">Israel's Eisenkot plays down unity government option after meeting Netanyahu</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ジャーナリスト兼コラムニストのジョシュア・ライファーとエルサレム特派員のノガ・タルノポルスキーが同行します。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Joshua Leifer, journalist and columnist, and Noga Tarnopolsky, our correspondent in Jerusalem, are with us.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261129-israel-eisenkot-downplays-unity-governement-option" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">11/29 23:47</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル指導部のライバル同士が意見の相違について議論するも、さらなる協議は計画されていないと報道が伝える</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c862pnqlx73wo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Israeli leadership rivals discuss differences but no more talks planned, reports say</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>報道によれば、イスラエルの主導権を争うライバル政党間でのさらなる会談は計画されていないが、両党指導者間の会談は両者間の「実質的な相違」を埋めることを目的としたものであったという。</p><p>イスラエルのベンヤミン・ネタニヤフ暫定首相と野党指導者のガディ・アイゼンコットは日曜日、先月の選挙によって生じた行き詰まりを打開するために会談した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ネタニヤフ首相の右翼リクード党とアイゼンコット首相の中道政党ヤシャル党は共同声明で、両党が挙国一致政府の構想について話し合うため「ビジネスライクな」会談を行ったと発表した。</p><p>しかし、ヘブライ語メディアの報道によると、深刻な隔たりが続いており、交渉チーム間でこれ以上会合を開催しない決定が下されたという。</p><p>10月の総選挙ではネタニヤフ首相のブロックが53議席を獲得した一方、アイゼンコット氏の4政党からなるブロックは48議席を獲得し、120議席のクネセトでは両党とも過半数に届かなかった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>No further talks are planned between the rival parties vying to lead Israel, reports say, after talks between their two leaders sought to bridge the "substantial differences" between them.</p><p>Israel's caretaker Prime Minister Benjamin Netanyahu and opposition leader Gadi Eisenkot spoke on Sunday in a bid to break the deadlock created by last month's election.</p><p>A joint statement from Netanyahu's right-wing Likud party and Eisenkot's centrist Yashar party said the pair held "businesslike" talks to discuss the idea of a national unity government.</p><p>But Hebrew media reports said that serious gaps persisted, and a decision was made not to hold further meetings between negotiating teams.</p><p>Netanyahu's bloc won 53 seats in October's election, while Eisenkot's bloc of four parties won 48, leaving both short of a majority in the 120-seat Knesset.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c862pnqlx73wo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">11/29 23:33</span>
+    </div>
+
+    
+    <p class="title-ja">中東のクルド人: 2026 年はすべての政治的希望の終焉を意味するのでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/kurds-in-the-middle-east-does-2026-mark-the-end-of-all-political-hopes/a-80073867?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Kurds in the Middle East: Does 2026 mark the end of all political hopes?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026 年はクルド人にとって困難な年となりました。シリアでは、シリア内戦中の 2012 年に出現した事実上のクルド人の自治制度が終焉を迎えました。</p><p>イラクでは、バグダッドの中央政府が半自治地域への圧力を強める中、クルド主要政党間の内紛が続いている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トルコでは、昨年解散の決定を発表したクルディスタン労働者党（PKK）との数十年にわたる紛争を終結させる取り組みが進められている。しかし、武装解除プロセスは依然として不完全であり、このグループは依然としてトルコ、米国、欧州連合などによってテロ組織として分類されている。</p><p>文化的認知の向上や少数派としての政治的権利など、他の側面も未解決のままです。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The year 2026 has been a difficult one for Kurds . In Syria, the de facto Kurdish system of self-rule which had emerged in 2012 during the Syrian civil war came to an end .</p><p>In Iraq, infighting among the leading Kurdish parties continues as the central government in Baghdad increases pressure on the semi-autonomous region.</p><p>In Turkey, efforts are underway to end the decades-long conflict with the Kurdistan Workers' Party ( PKK ), which announced its decision to dissolve last year. However, the disarmament process remains incomplete and the group is still classified as a terrorist organization by Turkey, the United States and the European Union, among others.</p><p>Other aspects such as greater cultural recognition and political rights as a minority remain unresolved.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/kurds-in-the-middle-east-does-2026-mark-the-end-of-all-political-hopes/a-80073867?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">11/30 02:49</span>
+    </div>
+
+    
+    <p class="title-ja">スリランカAがパキスタンAを1ウィケットで破り、ライジングスターズアジアカップ優勝</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/sports/2026/11/29/pakistan-a-vs-sri-lanka-a-rising-stars-asia-cup-final-match-result?traffic_source=rss" target="_blank" rel="noopener">Sri Lanka A beat Pakistan A by one wicket to clinch Rising Stars Asia Cup</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>スリランカAはライジングスターズアジアカップのチャンピオンとしてパキスタンAを破り、カタールで行われたロースコアの接戦決勝で1ウィケットの差で勝利した。</p><p>日曜日、ドーハのウエストエンドパーク国際クリケットスタジアムで、スリランカチームは目標の217点を追う快勝を目指したが、その前にパキスタンAが試合を有利に進めたが、勝利を収めることはできなかった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>最終打者のラヒル・サマラクーンとガルカ・サンケスが43オーバーでスリランカの勝利を決め、5つの早いウィケットを失ってもランチェイスを狂わせることはなかった。</p><p>左腕スピナーのスフィアン・モキム（2勝55敗）とペースボウラーのアリ・ラザ（3勝58敗）によって中盤終盤に崩れたが、パキスタンAがタイトルを守るには十分ではなかった。</p><p>ウィケットキーパー兼バッターのニシャン・マドゥシュカはスリランカAの英雄で、カタールの首都郊外で満員に近い観衆の前で遅いウィケットで95球中87ランを記録した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Sri Lanka A have dethroned Pakistan A as champions of the Rising Stars Asia Cup , winning the low-scoring, closely-fought final in Qatar by one wicket.</p><p>The Sri Lankan team looked on course for a comfortable victory chasing the 217-run target at the West End Park International Cricket Stadium in Doha on Sunday – before Pakistan A turned the match in their favour but could not pull off the win.</p><p>Tail-end batters Lahiru Samarakoon and Garuka Sanketh sealed Sri Lanka’s victory in the 43rd over, ensuring the loss of five quick wickets did not derail their run chase.</p><p>A late middle-order collapse, enforced by left-arm spinner Sufyan Moqim (2-55) and pace bowler Ali Raza (3-58), was not enough to help Pakistan A retain their title.</p><p>Wicketkeeper-batter Nishan Madushka was Sri Lanka A’s hero, scoring 87 runs off 95 balls on a slow wicket in front of a close-to-capacity crowd on the outskirts of the Qatari capital.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/sports/2026/11/29/pakistan-a-vs-sri-lanka-a-rising-stars-asia-cup-final-match-result?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">11/30 02:32</span>
+    </div>
+
+    
+    <p class="title-ja">ミャンマー空襲で子供を含む民間人少なくとも70人死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/11/29/myanmar-air-raids-kill-at-least-70-civilians-including-children?traffic_source=rss" target="_blank" rel="noopener">Myanmar air raids kill at least 70 civilians, including children</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ミャンマー軍による3日間にわたる数回の空爆による死者数は70人以上に達したと伝えられている。</p><p>木曜日と土曜日の攻撃は、ミャンマーのいくつかの地域の結婚式場、学校、住宅地を標的とした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>地元当局者らは、土曜日、シャン州レ・チー・ロン村の結婚式場を戦闘機が攻撃し、子供を含む民間人２１人が死亡したと発表した。ミャンマー東部の会場は強制収容所と学校の近くだった。</p><p>また、土曜日にはミャンマー西部でもラカイン州ミャウウー郡区で隣接する住宅地２か所が標的にされ、少なくとも２４人が死亡、多数が負傷した。ミャウウーは2024年2月以来、強力な民族武装組織アラカン軍の支配下にある。</p><p>現場に駆けつけた上級救助職員ワイ・フン・アウン氏は、死者数が増加する可能性があると警告した。 「遺体の中には、もう数えることができないものもある。バラバラに引き裂かれていた。全員が民間人だった」と彼は語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The death toll from several air strikes by Myanmar’s military over a three-day period has reportedly risen to more than 70 people.</p><p>Attacks on Thursday and Saturday targeted a wedding venue, schools and residential areas in several parts of Myanmar.</p><p>Local officials said 21 civilians, including children, were killed on Saturday when a fighter jet targeted a wedding venue in Le Kyi Lone village in Shan State. The venue in eastern Myanmar was near displacement camps and a school.</p><p>Also on Saturday in western Myanmar, two neighbouring residential areas were targeted in Mrauk-U township in Rakhine state, killing at least 24 people and wounding as many . Mrauk-U has been under the control of the powerful Arakan Army ethnic armed group since February 2024.</p><p>Senior rescue official Wai Hun Aung, who rushed to the scene, warned that the death toll could increase. “Some of the bodies can no longer be counted. They have been torn to pieces. All of them were civilians,” he said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/11/29/myanmar-air-raids-kill-at-least-70-civilians-including-children?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">11/29 14:44</span>
+    </div>
+
+    
+    <p class="title-ja">ボンダイビーチの銃撃ヒーローがオーストラリアで最高の勇敢な栄誉を受賞</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmge320wven1o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Bondi Beach shooting hero awarded top bravery honour in Australia</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>昨年12月のボンダイビーチ襲撃事件で武装集団の1人を武装解除したシドニーの男性が、オーストラリアで民間人として最高の勇敢な栄誉を授与された。</p><p>アハメド・アル・アハメドさんは、襲撃犯の一人から銃を奪い取った際に複数の銃弾による負傷を負った後、英雄として称賛された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この攻撃では15人が死亡し、オーストラリアでここ数十年で最も死者数が多い銃乱射事件の一つとなった。殺害された人のうち3人には死後に勇敢な栄誉が授与された。</p><p>オーストラリア総督サマンサ・モスティンはアーメッド氏を勇気十字章の受章者に指名し、最高の栄誉を受章したのは史上6人目であり、彼の「極度の危険な状況における最も際立った勇気の行動」を称えた。</p><p>警察は後にこの攻撃をユダヤ人社会を標的としたテロ事件と発表した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A Sydney man who disarmed one of the gunmen during the Bondi Beach attack in December last year has been awarded Australia's highest civilian bravery honour.</p><p>Ahmed Al Ahmed was hailed a hero after suffering multiple gunshot wounds as he wrestled a gun off one of the attackers.</p><p>Fifteen people were killed in the attack, one of Australia's deadliest mass shootings in decades. Three of those killed were posthumously awarded bravery honours.</p><p>Australia's governor general Samantha Mostyn named Ahmed as the recipient of the Cross of Valour, only the sixth person to ever receive the top honour, commending his "acts of most conspicuous courage in circumstances of extreme peril".</p><p>Police later declared the attack a terrorist incident targeting the Jewish community.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmge320wven1o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">11/29 07:24</span>
+    </div>
+
+    
+    <p class="title-ja">台湾の地方選挙は地域全体の地政学に大きな影響を与える可能性がある</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/11/28/nx-s1-6055631/taiwans-local-elections-could-have-big-impact-on-geopolitics-across-the-region" target="_blank" rel="noopener">Taiwan's local elections could have big impact on geopolitics across the region</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>台湾の中間選挙では基本的な争点が大半を占めたが、その結果は2028年の重要な大統領選に向けて、係争中の島の政治情勢を試すことになるだろう。</p><p>NPR プログラミングのトランスクリプトの精度と可用性は異なる場合があります。トランスクリプト テキストは、エラーを修正したり、音声の更新に一致させるために改訂される場合もあります。音声は、元の放送または出版後に編集される場合があります。 NPR の番組の信頼できる記録は音声記録です。 NPR のプラットフォームと製品には、サードパーティによって作成されたプログラムも含まれていることに注意してください。 NPR はそのコンテンツのトランスクリプトを保証できず、一部のトランスクリプトは自動ツールまたはその他のツールを使用して作成される場合があります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>While bread-and-butter issues dominated Taiwan's mid-term elections, the results will test the disputed island's political landscape ahead of its crucial presidential race in 2028.</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/11/28/nx-s1-6055631/taiwans-local-elections-could-have-big-impact-on-geopolitics-across-the-region" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">11/30 01:45</span>
+    </div>
+
+    
+    <p class="title-ja">メキシコの失踪者の家族が答えを求めて刑務所を探す理由</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/longform/2026/11/29/why-the-families-of-mexicos-disappeared-search-its-prisons-for-answers?traffic_source=rss" target="_blank" rel="noopener">Why the families of Mexico’s disappeared search its prisons for answers</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>メキシコ、ピエドラス・ネグラス – メキシコ北部国境の都市、ピエドラス・ネグラスの男子矯正施設の中庭にあるコンクリートの観覧席に数十枚の横断幕が掲げられている。</p><p>彼らには、過去20年間に国内で行方不明になった13万人のうちの何人かの顔が刻まれている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>横断幕が風になびく中、刑務所の看守らは、誰かが事件に関する情報を自発的に提供してくれることを期待して、囚人の列に横断幕の壁に沿って歩くよう指示した。</p><p>行方不明者の家族は観覧席から陰惨な行列を見守っている。多くの人が茶色とベージュの囚人服の並びを眺めながら、男たちの顔のちらつきを待っている。</p><p>「急がないでください」と誰かがささやき声で懇願する。 「注意深く見てください」と別の親戚が静かに尋ねた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Piedras Negras, Mexico – Dozens of banners hang on the concrete bleachers in the courtyard of the men's correctional facility in Piedras Negras, a city on Mexico's northern border.</p><p>They bear the faces of some of the 130,000 people who have disappeared in the country over the last 20 years.</p><p>As the banners fluttered in the wind, prison guards instruct a queue of incarcerated men to walk along the wall of banners, in the hope that someone would volunteer information about the cases.</p><p>The families of those missing watch the grim procession from the bleachers. Many scan the line of brown and beige prison uniforms, waiting for a flicker of recognition among the men's faces.</p><p>"Don't rush," someone entreats with a whisper. "Look at them carefully, please," another relative asks softly.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/longform/2026/11/29/why-the-families-of-mexicos-disappeared-search-its-prisons-for-answers?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">11/30 01:04</span>
+    </div>
+
+    
+    <p class="title-ja">カナダのFM: 私たちは強い立場でこの新しい世界に参入しています</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/talk-to-al-jazeera/2026/11/29/canadian-fm-were-entering-this-new-world-in-a-position-of-strength?traffic_source=rss" target="_blank" rel="noopener">Canadian FM: We’re entering this new world in a position of strength</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カナダの財務大臣は、世界最大の経済大国からの方向転換という、前任者が誰も取り組まなかった課題に直面している。</p><p>何十年にもわたって、無防備な国境から自動車生産に至るまで、ほぼすべてを共有してきたにもかかわらず、米国とカナダはこれほど対立したことはありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>そして、オタワとワシントンの間の貿易戦争が長引く中、フランソワ・フィリップ・シャンパーニュ氏は、カナダは他の関係に焦点を当てていると述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Canada’s finance minister is facing down a task none of his predecessors has been forced to cope with: pivoting away from the world’s largest economy.</p><p>Despite decades of sharing nearly everything – from an undefended land border to auto production – the United States and Canada have never been more at odds.</p><p>And as the trade war between Ottawa and Washington drags on, Francois-Philippe Champagne says Canada is focused on other relationships.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/talk-to-al-jazeera/2026/11/29/canadian-fm-were-entering-this-new-world-in-a-position-of-strength?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">11/29 22:51</span>
+    </div>
+
+    
+    <p class="title-ja">不平等と剥奪を追跡するためのシステムがこれほどたくさんあるのはなぜですか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-are-there-so-many-systems-for-tracking-inequality-and-deprivation/a-80027986?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why are there so many systems for tracking inequality and deprivation?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ大統領は数か月間、米国の貧困率が過去最低に達したと自慢してきた。それにもかかわらず、バーニー・サンダース上院議員は、米国は「主要国の中で子どもの貧困率が最も高い」と頻繁に述べている。</p><p>これらの主張は調和するのが難しいように思えますが、貧困をどのように定義し、どのように測定するかによっては、それぞれの主張がほぼ成り立ちます。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>貧困とその測定方法について米国で進行中の議論は、世界中の国内および国際レベルでの議論を反映しています。つい先月、国連は、貧困が15年ぶりに増加し、世界で12億人に達する中、「世界への警鐘」を発令した。</p><p>米国では、貧困状況によって、食料援助、補助金付きの医療保険、無料の幼児教育などの政府サービスを受ける資格が決まることがよくあります。米国の貧困率はこれまでになく低くなったというトランプ大統領の主張は、世帯の税引き前収入を国の貧困基準と比較する国勢調査局の公式貧困指標（OPM）に基づいている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>For months, President Donald Trump has boasted that the US poverty rate has reached a record low. And yet Senator Bernie Sanders frequently says the United States has "the highest rate of childhood poverty of any major nation."</p><p>These claims seem hard to reconcile, but each mostly holds up — depending on how poverty is defined and how it is measured.</p><p>The ongoing US debate about poverty and how to measure it mirrors discussions at the national and international levels across the world. Just last month, the United Nations issued a " wake-up call for the world " amid poverty rising for the first time after 15 years, reaching 1.2 billion globally.</p><p>In the US, poverty status often determines who qualifies for such government services as food assistance, subsidized health coverage and free preschool. Trump's claim that the poverty rate has never been lower in the United States is based on the Census Bureau's Official Poverty Measure (OPM) , which compares a family's pretax income against the national poverty threshold.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-are-there-so-many-systems-for-tracking-inequality-and-deprivation/a-80027986?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">11/29 19:50</span>
+    </div>
+
+    
+    <p class="title-ja">ビーチ・ボーイズの共同創設者マイク・ラブ氏が85歳で死去</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw0k6n23453jo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">The Beach Boys co-founder Mike Love dies aged 85</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ビーチ・ボーイズの共同創設者で歌手のマイク・ラブが85歳で死去したと広報担当者が認めた。</p><p>声明によると、男性は土曜日の夕方、家族に見守られながら息を引き取った。死因は明らかにされていないが、ラブさんはここ数カ月間、健康上の問題に直面していたことが知られている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ラブは1961年にブライアン・ウィルソンを含むいとこたちと友人とともにカリフォルニアでバンドを結成した。彼はバンドの唯一の恒常的なメンバーであり続けた。</p><p>彼は、「California Girls」、「Good Vibrations」、「I Get Around」など、グループの古典的なヒット曲の多くの歌詞を共作しました。</p><p>ビーチ ボーイズはアメリカ最大のバンドの 1 つで、グループのウェブサイトによると、世界中で 1 億枚以上のレコードを販売しました。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Beach Boys co-founder and singer Mike Love has died at the age of 85, his publicist has confirmed.</p><p>He died on Saturday evening surrounded by family, according to a statement. No cause of death was given, but Love was known to have been facing health issues in recent months.</p><p>Love formed the band in 1961 in California alongside his cousins, which included Brian Wilson, and a friend. He remained the only constant member of the band.</p><p>He co-wrote lyrics for many of the group's classic hits, including California Girls, Good Vibrations and I Get Around.</p><p>The Beach Boys were one of America's biggest bands and, according to the group's website, went on to sell more than 100 million records globally.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw0k6n23453jo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">11/28 07:54</span>
+    </div>
+
+    
+    <p class="title-ja">スーダンの失われた世代：戦争は何百万人もの子供時代を奪っている</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/11/27/nx-s1-6053049/sudans-lost-generation-war-is-stealing-a-generation-of-childhood" target="_blank" rel="noopener">Sudan's lost generation: War is stealing the childhood of millions</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>3年に及ぶ戦争により、スーダンでは何百万もの子どもたちが子ども時代を奪われ、教室で学ぶこともなく、避難を余儀なくされ、飢え、生き残るために戦わされている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Three years of war have stolen childhood from millions of children in Sudan, leaving them displaced, hungry and fighting for survival instead of learning in a classroom.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/11/27/nx-s1-6053049/sudans-lost-generation-war-is-stealing-a-generation-of-childhood" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="other">その他・国際</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">11/29 23:45</span>
+    </div>
+
+    
+    <p class="title-ja">走るべきか、走らないべきか？それがフランソワ・オランド大統領が直面している問題だ</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261129-to-run-or-not-to-run-that-is-the-question-facing-fran%C3%A7ois-hollande" target="_blank" rel="noopener">To run or not to run ? That is the question facing François Hollande</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>元社会党大統領フランソワ・オランド氏も名乗りを上げることを検討していると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Former Socialist President François Hollande has also said he is considering putting his name forward.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261129-to-run-or-not-to-run-that-is-the-question-facing-fran%C3%A7ois-hollande" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-11-30";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
