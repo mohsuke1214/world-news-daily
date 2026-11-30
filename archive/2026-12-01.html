@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月1日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/01 07:40</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.france24.com/en/tv-shows/a-propos/20261130-vox-repatriation-scheme-may-create-some-tension-in-pp-coalition-talks-expert-says" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Vox repatriation scheme may create some tension in PP coalition talks, expert says</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Negotiations are around the corner for Spain's centre-right People's party and far right Vox. Immigration and tighter border controls are seen dominating the talks: while Vox is pushing for mass deportations, the PP has taken a more cautious approach. FRANCE 24's Sharon Gaffney speaks with Javier Carbonell, policy analyst at the European Policy Centre. He explains that both parties "are very tough on migration, but Vox wants to go a step further, and the step further implies constitutional changes and legal problems and that will be an issue that probably separates and produces some tension".</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/a-propos/20261130-vox-repatriation-scheme-may-create-some-tension-in-pp-coalition-talks-expert-says" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/01 07:22</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.aljazeera.com/video/newsfeed/2026/11/30/did-palestine-just-lose-its-staunchest-supporter-in-europe?traffic_source=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Did Palestine just lose its staunchest supporter in Europe?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Did Palestine just lose its staunchest supporter in Europe?</p><p>Spain’s Pedro Sanchez has been defeated in Sunday’s election and the People’s Party and far-right Vox won a majority between them, ending eight years of a PM who recognised Palestine. So, what happens now that Palestine lost its most vocal supporter in Europe?</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/11/30/did-palestine-just-lose-its-staunchest-supporter-in-europe?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/01 07:03</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.bbc.co.uk/news/articles/ck0531v1551yo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Estonia's border shutdown with Russia poses dilemma for families</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Estonia has shut its road and pedestrian border crossings with Russia for at least six months over national security concerns.</p><p>The country's Interior Minister, Igor Taro, said the frontier would reopen if Russia ended its war in Ukraine and its "aggressive" actions against European countries.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ck0531v1551yo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/01 03:24</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.dw.com/en/fact-check-old-far-right-videos-falsely-linked-to-spain-vote/a-80098821?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Fact check: Old far-right videos falsely linked to Spain vote</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>After Spain's general election on November 29, in which the conservative People's Party (PP) and the far-right Vox party together secured a parliamentary majority , videos purportedly showing supporters celebrating with Nazi salutes spread widely on social media.</p><p>DW Fact check examined several of these viral videos, which are fueling concerns about growing far-right extremism in Spain.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/fact-check-old-far-right-videos-falsely-linked-to-spain-vote/a-80098821?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/01 07:47</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.france24.com/en/asia-pacific/20261130-iranian-woman-blogger-sentenced-death-photo" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Iranian woman blogger sentenced to death over missile strike photo</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>An Iranian woman who documented economic hardships in video blogs faces imminent execution after Iran’s Supreme Court upheld her death sentence for sharing a photograph of a missile-impact site with foreign-based Iranian media, rights groups said on Monday. Sevda Ebrahimi, 32, was convicted in September of “corruption on earth”.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/asia-pacific/20261130-iranian-woman-blogger-sentenced-death-photo" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/01 07:21</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.aljazeera.com/video/newsfeed/2026/11/30/see-how-world-cup-stadium-was-transformed-into-a-new-venue?traffic_source=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">See how World Cup stadium was transformed into a new venue</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>See how World Cup stadium was transformed into a new venue</p><p>Doha’s Al Janoub Stadium is set to make sporting history as the first venue to host matches at both the FIFA Football World Cup in 2022 and the FIBA Basketball World Cup in 2027. Al Jazeera’s David Stokes explores how the venue has been reinvented into an 8,200-seat basketball arena.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/11/30/see-how-world-cup-stadium-was-transformed-into-a-new-venue?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/01 05:46</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.npr.org/2026/11/30/nx-s1-6058220/syria-general-hassan-arrest-austin-tice" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Former Syrian general wanted for crimes against humanity arrested in Lebanon</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Bassam al-Hassan was a former Syrian general and a senior advisor to former President Bashar al-Assad. Provided photo hide caption</p><p>Bassam al-Hassan, a Syrian Major General wanted for crimes against humanity and implicated in the disappearance of American journalist Austin Tice, has been arrested in Lebanon under a French warrant that seeks to prosecute senior Syrian officials for their use of chemical weapons.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/11/30/nx-s1-6058220/syria-general-hassan-arrest-austin-tice" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/01 03:41</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.bbc.co.uk/news/articles/cm2l5pxvw0xlo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">New Israeli government is opportunity for reset, Unrwa chief tells BBC</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>The interim chief of the UN's refugee agency for Palestinians has told the BBC he hopes a new Israeli government will provide an opportunity for a "reset" in relations between it and the agency.</p><p>"I don't need for Israel to publicly embrace Unrwa. I just need Israel to give us the space to be able to do our job and perform our mandate," said Christian Saunders, acting commissioner-general for Unrwa.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm2l5pxvw0xlo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/01 07:11</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.bbc.co.uk/news/articles/c6zjrp3lk84zo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Kim Jong Un to visit China, says state media</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>North Korean leader Kim Jong Un will visit China at the invitation of Xi Jinping, according to state media from both sides, making his third trip to the country since last October.</p><p>Kim left for China by private train on Tuesday, the North Korean KCNA state news agency reported, adding that he was accompanied by top North Korean officials. He is expected to return to Pyongyang on Thursday.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6zjrp3lk84zo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/01 07:10</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.aljazeera.com/economy/2026/11/30/us-warns-of-significant-deterioration-in-chinas-investment-climate?traffic_source=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">US warns of ‘significant deterioration in China’s investment climate’</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>The United States has issued an advisory warning US companies of growing risks of doing business in China, just two weeks before US President Donald Trump is set to host his Chinese counterpart Xi Jinping in Miami.</p><p>The warning on Monday comes after a scandal involving Nvidia intensified a debate in Washington, DC, over how much to restrict China’s access to advanced semiconductors that are key to the development of artificial intelligence, and as Trump has touted his personal relationship with Xi.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/economy/2026/11/30/us-warns-of-significant-deterioration-in-chinas-investment-climate?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/01 00:52</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.npr.org/2026/11/30/g-s1-156174/prabowo-alleges-indonesias-former-police-chief-wanted-to-kill-him-in-a-treason-plot" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Prabowo alleges Indonesia's former police chief wanted to kill him in a treason plot</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Indonesia's President Prabowo Subianto gestures as he delivers a speech at a destruction ceremony of various narcotics and illicit drugs seized in police operations in the past year, in Jakarta, Indonesia, Thursday, Nov. 26, 2026. Achmad Ibrahim/AP hide caption</p><p>JAKARTA, Indonesia — Indonesian President Prabowo Subianto accused a former national police chief of threatening to kill him and leading a conspiracy to try to bring down his government in his first extensive public remarks on an alleged treason plot.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/11/30/g-s1-156174/prabowo-alleges-indonesias-former-police-chief-wanted-to-kill-him-in-a-treason-plot" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/01 00:17</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.dw.com/en/will-exiled-sheikh-hasina-return-to-bangladesh-in-december/a-80098599?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Will exiled Sheikh Hasina return to Bangladesh in December?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Last week, Bangladesh 's ousted Prime Minister Sheikh Hasina, who fled to India following a deadly mass uprising in 2024 that toppled her government, announced that she intends to return to the country on December 16 .</p><p>The 79-year-old said she would return despite being sentenced to death for crimes against humanity during the uprising after a trial in absentia in 2025 .</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/will-exiled-sheikh-hasina-return-to-bangladesh-in-december/a-80098599?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/01 06:07</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.aljazeera.com/news/2026/11/30/nine-nations-sign-charter-for-worlds-first-global-defence-bank?traffic_source=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Nine nations sign charter for world’s first global defence bank</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Nine countries have signed ⁠⁠the founding charter for the world’s first global defence bank, a Canada-led initiative aimed at assisting participating nations in securing defence-related financing.</p><p>Monday’s signing ceremony in Luxembourg marked the establishment of the Defence Security and Resilience Bank (DSRB), designed to help members increase their defence capabilities.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/11/30/nine-nations-sign-charter-for-worlds-first-global-defence-bank?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">11/30 21:15</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.bbc.co.uk/news/articles/c6wy9prq22jgo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Pregnant inmate who took police vehicle recaptured in New Mexico</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>A pregnant inmate has been recaptured after she escaped from custody last Wednesday in New Mexico while returning from a prenatal medical appointment.</p><p>Rebecca Taylor, 26, was taken into custody again by state police at about 19:36 local time on Sunday (02:00 GMT on Monday), the state's department of corrections wrote in a post on social media.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6wy9prq22jgo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">11/30 07:20</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.npr.org/2026/11/29/nx-s1-6022397/he-nearly-died-fighting-for-isis-now-hes-starting-a-new-life-back-home-in-america" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">He nearly died fighting for ISIS. Now he's starting a new life back home in America</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>A man is back in Minneapolis after fighting for ISIS and is now helping the US, and trying to start a new life.</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/11/29/nx-s1-6022397/he-nearly-died-fighting-for-isis-now-hes-starting-a-new-life-back-home-in-america" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">11/29 22:51</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.dw.com/en/why-there-s-no-universal-standard-for-measuring-poverty/a-80027986?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Why there's no universal standard for measuring poverty</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>For months, President Donald Trump has boasted that the US poverty rate has reached a record low. And yet Senator Bernie Sanders frequently says the United States has "the highest rate of childhood poverty of any major nation."</p><p>These claims seem hard to reconcile, but each mostly holds up — depending on how poverty is defined and how it is measured.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-there-s-no-universal-standard-for-measuring-poverty/a-80027986?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/01 06:25</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.france24.com/en/ebola-deaths-in-dr-congo-top-6-000" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Ebola deaths in DR Congo top 6,000</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>In tonight's edition, Ebola has killed more than 6,000 people in the DRC since the country's worst-ever outbreak was declared just over six months ago. Also, it’s been a deadly week for Niger’s military, with dozens of soldiers having been killed in extremist attacks across the country. And Gambians will be heading to the polls this weekend to elect their next president.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/ebola-deaths-in-dr-congo-top-6-000" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/01 05:38</span>
+    </div>
+
+    
+    <p class="title-ja"><a href="https://www.aljazeera.com/news/2026/11/30/kenyan-conservationist-arrested-after-search-reveals-guns-tusks-and-skins?traffic_source=rss" target="_blank" rel="noopener"
+      style="color:inherit;text-decoration:none">Kenyan conservationist arrested after search reveals guns, tusks and skins</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Investigators have arrested the chief executive of one of Kenya’s best-known wildlife conservancies after a search revealed unregistered weapons, elephant tusks and a dried lion skin.</p><p>Justin Heath, chief executive of Ol Pejeta Conservancy, was arrested for illegal possession of wildlife trophies and ammunition, the Directorate of Criminal Investigations (DCI) said Sunday.</p>
+    </div>
+    
+
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/11/30/kenyan-conservationist-arrested-after-search-reveals-guns-tusks-and-skins?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-01";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
