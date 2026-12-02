@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月2日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/02 16:13</span>
+    </div>
+
+    
+    <p class="title-ja">先駆的なフランスの心臓外科医アラン・カルパンティエ氏が93歳で死去</p>
+    <p class="title-en"><a href="https://www.france24.com/en/france/20261202-pioneering-french-cardiac-surgeon-alain-carpentier-dies-at-93" target="_blank" rel="noopener">Pioneering French cardiac surgeon Alain Carpentier dies at 93</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フランスの心臓外科医の伝説的人物、アラン・カルパンティエ氏がノルマンディーの自宅で93歳で死去したと遺族が水曜日に発表した。カーペンティエは、カーマット人工心臓を設計したことで最もよく知られています。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>French cardiac surgery legend Alain Carpentier died in his home in Normandy at the age of 93, his family said Wednesday. Carpentier is best known for having designed the Carmat artificial heart.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/france/20261202-pioneering-french-cardiac-surgeon-alain-carpentier-dies-at-93" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/02 13:28</span>
+    </div>
+
+    
+    <p class="title-ja">フランスのストライキで賃金と学生の将来が注目される</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/2/aje-onl-nf_2-12-sv-workers-students-nationwide-strike-021226?traffic_source=rss" target="_blank" rel="noopener">France strike puts wages and students’ futures in the spotlight</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フランスのストライキで賃金と学生の将来が注目される</p><p>労働者と学生は賃金引き上げと学校への資金提供の充実を求めてパリの街頭に繰り出した。抗議活動参加者らは、生活費の上昇、収入の苦しさ、公共サービスや教育の状況の悪化に不満を表明した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>France strike puts wages and students' futures in the spotlight</p><p>Workers and students have taken to the streets of Paris to demand higher wages and better funding for schools. Protesters voiced frustration over rising living costs, struggling incomes and worsening conditions in public services and education.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/2/aje-onl-nf_2-12-sv-workers-students-nationwide-strike-021226?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/02 09:23</span>
+    </div>
+
+    
+    <p class="title-ja">空気中のアスベスト：ロシアの空爆でウクライナの隠れた健康危機への懸念が高まる</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmedqgwegjzqo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Asbestos in the air: Russian strikes spark fears of hidden health crisis in Ukraine</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イリーナさんがキエフの自宅で夫と一緒にベッドにいたとき、まばゆいばかりのフラッシュが部屋を照らした。</p><p>彼女は爆発音を聞く前に、7歳の息子ミハイロを見つけるためにアパートを走っていました。彼女が攻撃から身を守るため、外壁からできるだけ離れた場所に彼をトイレに連れて行ったとき、壁が揺れた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「私は泣き始めました…どういうわけか、あと9発のミサイルが次から次へと飛んできて、ここのすべてを破壊するだけだろうと自分を納得させていました」と彼女は語った。</p><p>ロシアはアパート群から50メートル（165フィート）離れた倉庫を襲撃した。イリーナには中に何が保管されているのか分かりませんでした。彼女は当初、弾薬の可能性と二次爆発を心配し、煙と臭いを防ぐために窓やドアを閉めたままにしていた。</p><p>「かなり早く燃えてしまいました。おそらく金属構造物が燃える特有の臭いがあり、もちろん屋根板が火の中で弾けていました。」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Iryna was in bed with her husband at their home in Kyiv when a blinding flash lit up the room.</p><p>Before she even heard the explosion, she was running through her flat to find their seven-year-old son, Mykhailo. The walls shook as she took him to the bathroom to shelter from the attack, as far from the outside walls as possible.</p><p>"I started crying... somehow I had convinced myself that nine more missiles were now going to come one after another and simply destroy everything here," she said.</p><p>Russia had struck a warehouse 50m (165ft) from their block of flats. Iryna wasn't sure what was kept inside. She initially feared it could be munitions and worried about secondary explosions, and they kept their windows and doors shut against the smoke and the smell.</p><p>"It burned down fairly quickly. There was the characteristic smell of burning, maybe metal structures, and of course the roofing sheets were popping in the fire."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmedqgwegjzqo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/01 18:45</span>
+    </div>
+
+    
+    <p class="title-ja">ウクライナ人は鉄道システムに対するロシアの攻撃に適応する</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/01/nx-s1-6053792/ukrainians-adapt-to-russian-attacks-on-railway-system" target="_blank" rel="noopener">Ukrainians adapt to Russian attacks on railway system</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>戦争が始まって以来、ウクライナでは飛行機が飛べなくなったため、人々は電車に頼らざるを得なくなった。昨年、ロシアは走行中の列車を標的とした攻撃を開始した。</p><p>NPR プログラミングのトランスクリプトの精度と可用性は異なる場合があります。トランスクリプト テキストは、エラーを修正したり、音声の更新に一致させるために改訂される場合もあります。音声は、元の放送または出版後に編集される場合があります。 NPR の番組の信頼できる記録は音声記録です。 NPR のプラットフォームと製品には、サードパーティによって作成されたプログラムも含まれていることに注意してください。 NPR はそのコンテンツのトランスクリプトを保証できず、一部のトランスクリプトは自動ツールまたはその他のツールを使用して作成される場合があります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Since the start of the war, planes can no longer fly in Ukraine so people must rely on trains. Last year, Russia began targeting moving trains in attacks.</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/01/nx-s1-6053792/ukrainians-adapt-to-russian-attacks-on-railway-system" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/02 15:52</span>
+    </div>
+
+    
+    <p class="title-ja">ライブ：サウジアラビアがイエメン全土の都市を攻撃、フーシ派メディアが報道</p>
+    <p class="title-en"><a href="https://www.france24.com/en/middle-east/20261202-live-saudi-arabia-strikes-cities-across-yemen-houthi-media-reports" target="_blank" rel="noopener">Live: Saudi Arabia strikes cities across Yemen, Houthi media reports</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イラン系組織のメディアが水曜日早朝に報じたところによると、サウジアラビアはイエメンのフーシ派が支配するいくつかの都市に対して空爆を開始しており、その中には首都サナアや紅海の要衝ホデイダ港も含まれている。サウジ主導連合は空爆を確認していない。すべての最新情報については、ライブブログをフォローしてください。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Saudi Arabia launched air strikes against several cities controlled by Yemen’s Houthis, the Iran-aligned group’s media reported early Wednesday, including the capital Sanaa and the strategic port of Hodeidah on the Red Sea. The Saudi-led coalition has not confirmed the strikes. Follow our liveblog for all the latest updates.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/middle-east/20261202-live-saudi-arabia-strikes-cities-across-yemen-houthi-media-reports" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/02 15:28</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル軍、ヨルダン川西岸の違法入植地6ヶ所を標的に作戦開始</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/2/israeli-forces-launch-operation-targeting-six-illegal-west-bank-settlements?traffic_source=rss" target="_blank" rel="noopener">Israeli forces launch operation targeting six illegal West Bank settlements</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエル軍は占領下のヨルダン川西岸のシャイロ渓谷地域で新たな作戦を開始し、軍が「暴力の引火点」となっている不法入植地の前哨基地６カ所を標的とした。</p><p>軍は水曜の声明で、国境警察主導の作戦はイスラエル軍、警察、民政当局、シンベトの協力を得て一夜にして開始されたと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「マイルストーン作戦」は「国家主義的な犯罪や過激派の暴力との戦いを強化する一環」だと述べた。</p><p>この作戦は、イスラエル人入植者が占領下のヨルダン川西岸地区にある2つのキリスト教教会を放火し、パレスチナ当局者、宗教指導者、国際社会から広範な非難を集めた翌日に行われた。</p><p>タイベとアブードのパレスチナ人村の教会への攻撃は、占領地域全域でパレスチナ人コミュニティに対するイスラエル入植者のポグロムが数か月にわたって激化したことに続いて起きた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israeli forces have launched a new operation in the Shilo Valley area of the occupied West Bank, targeting six illegal settlement outposts that the military says serve as “flashpoints of violence”.</p><p>The operation led by the Border Police was launched overnight in cooperation with the Israeli army, police, the civil administration, and Shin Bet, the military said in a statement on Wednesday.</p><p>It said “Operation Milestone” was “part of strengthening the fight against nationalistic crime and extremist violence”.</p><p>The operation comes a day after Israeli settlers carried out arson attacks on two Christian churches in the occupied West Bank, drawing widespread condemnation from Palestinian officials, religious leaders and the international community.</p><p>The attacks on churches in the Palestinian villages of Taybeh and Aboud follow months of escalating Israeli settler pogroms against Palestinian communities across the occupied territory.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/2/israeli-forces-launch-operation-targeting-six-illegal-west-bank-settlements?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/02 09:01</span>
+    </div>
+
+    
+    <p class="title-ja">ガザで車を道路に走り続けることは並外れた課題となっている</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/01/nx-s1-6057132/keeping-a-car-on-the-road-in-gaza-has-become-an-extraordinary-challenge" target="_blank" rel="noopener">Keeping a car on the road in Gaza has become an extraordinary challenge</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>3年以上にわたる戦争の後、ドライバーは燃料として食用油やタイヤの空気を入れるための干し草を利用しており、ガザで車を道路に走り続けることは並外れた困難とコストとなっている。</p><p>NPR プログラミングのトランスクリプトの精度と可用性は異なる場合があります。トランスクリプト テキストは、エラーを修正したり、音声の更新に一致させるために改訂される場合もあります。音声は、元の放送または出版後に編集される場合があります。 NPR の番組の信頼できる記録は音声記録です。 NPR のプラットフォームと製品には、サードパーティによって作成されたプログラムも含まれていることに注意してください。 NPR はそのコンテンツのトランスクリプトを保証できず、一部のトランスクリプトは自動ツールまたはその他のツールを使用して作成される場合があります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>After more than three years of war, keeping a car on the road in Gaza has become an extraordinary challenge and cost, with drivers turning to cooking oil for fuel and hay to keep their tires inflated.</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/01/nx-s1-6057132/keeping-a-car-on-the-road-in-gaza-has-become-an-extraordinary-challenge" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/02 02:47</span>
+    </div>
+
+    
+    <p class="title-ja">国連、イスラエルとヒズボラがレバノン紛争で戦争犯罪を犯した可能性があると発表</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqj6l9z18rn5o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">UN says Israel and Hezbollah may have committed war crimes in Lebanon conflict</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>国連調査官らは、3月以降レバノンで起きたイラン支援の武装組織ヒズボラとの紛争でイスラエルが戦争犯罪を犯したと信じる合理的な根拠があり、その行為は人道に対する罪に相当する可能性があると述べた。</p><p>国連人権事務所の報告書は、イスラエルによる空爆について、明らかに身元が特定できる初動対応要員やジャーナリストを「意図的に標的にして殺害した」ことと、レバノン南部での数十万人の民間人の「強制移送」を挙げている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>また、イスラエル北部の民間人に対するヒズボラの「無差別かつ標的を絞った攻撃」は戦争犯罪に当たるとも述べている。</p><p>イスラエルは対外的には「偏った報告書とその誤った結論」を拒否し、国連人権事務所からのメッセージは「テロの代償は明らかだ」と述べた。</p><p>ヒズボラは国連の調査結果についてまだコメントしていない。調査結果には法的拘束力はないが、国際検察当局が捜査や裁判に利用する可能性がある。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>UN investigators have said there are reasonable grounds to believe that Israel has committed war crimes in the conflict with the Iran-backed armed group Hezbollah in Lebanon since March, and that its conduct may have amounted to crimes against humanity.</p><p>A report by the UN human rights office , external cites Israeli air strikes that it says "deliberately targeted and killed" clearly identifiable first responders and journalists, and the "forcible transfer" of hundreds of thousands of civilians in southern Lebanon.</p><p>It also says Hezbollah's "indiscriminate and targeted attacks" on civilians in northern Israel amount to war crimes.</p><p>Israel has said it rejects "the biased report and its false conclusions" , external , and that the message from the UN human rights office "is clear: terrorism pays".</p><p>Hezbollah has not yet commented on the UN's findings, which are not legally binding but could be used by international prosecutors in investigations or trials.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqj6l9z18rn5o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/02 15:27</span>
+    </div>
+
+    
+    <p class="title-ja">インドの境界画定法案はBJP恒久規則の青写真である</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/opinions/2026/12/2/indias-delimitation-bill-is-a-blueprint-for-permanent-bjp-rule?traffic_source=rss" target="_blank" rel="noopener">India’s delimitation bill is a blueprint for permanent BJP rule</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>12月1日、憲法（修正第132条）法案がインド議会下院で363票対166票で可決され、国民の生活を一変させ、何世代にもわたって国の政治を再構築し、インドの民主主義を打ち破る決定となった。</p><p>この決定が実際には事態を大きく変えることはないと主張する人々は（政治的分断の両側に見られる本能だが）、選挙人名簿の特別集中改訂を通じて（有権者が政府を選ぶのではなく）すでに州が有権者をどのように選んでいるのかを理解していない。現在、ゲリマンダー選挙区への白紙小切手により、インドインド人民党（BJP）の少数派、反対者、批判者にとって状況はさらに悪化する態勢が整っている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この特別会議は、インドの民主主義の解体がどこまで進むのかを予感させる厳粛な予感となった。</p><p>この大幅な修正案は、野党指導者のラーフル・ガンジー氏が演説を終えることを許されずに強行されたことは、そのプロセスがいかに異例であり、異例であるかを浮き彫りにした。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>On December 1, the Constitution (132nd Amendment) Bill was passed in the Lok Sabha, the lower house of the Parliament of India, by 363 votes to 166, in a decision that will transform life for citizens, reshape the nation’s politics for generations, and break the back of Indian democracy.</p><p>Those who argue that this decision won’t actually change things much – an instinct you’ll find on both sides of the political divide – are blind to the ways in which the state – through the Special Intensive Revision of electoral rolls – is already selecting voters (instead of the voters selecting the government). Now, with a blank cheque to gerrymander constituencies, the situation is poised to become much worse for minorities, dissenters and critics of the Bharatiya Janata Party (BJP).</p><p>The special session was a sobering foretaste of how far the unravelling of Indian democracy could go.</p><p>The sweeping amendments were pushed through without the leader of the opposition, Rahul Gandhi, being allowed to complete his speech, underscoring just how extraordinary – and unusual – the process was.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/opinions/2026/12/2/indias-delimitation-bill-is-a-blueprint-for-permanent-bjp-rule?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/02 13:45</span>
+    </div>
+
+    
+    <p class="title-ja">共和党はジェンセン・ファン氏が中国スパイスキャンダルで公聴会を回避し「故意の失明」を犯したと主張</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ckjrej1x8zdno?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Republicans say Jensen Huang was evasive in hearing and had 'wilful blindness' in Chinese spy scandal</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>終日の公聴会でエヌビディアの最高経営責任者ジェンセン・フアン氏を尋問した共和党議員らは、同氏が言い逃れをしており、時には信頼できると思われないと述べた。</p><p>下院外交委員会の委員長を務める共和党のブライアン・マスト下院議員は公聴会後、「今日の証言すべてに基づくと、意図的な失明があったと思う」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ファン氏は米議員らから密室で12時間近く尋問され、不倫相手の中国スパイ容疑者に自社に関する情報を提供したとは思わないと述べた。</p><p>「私は、Nvidia やその他のあらゆるものに関する機密情報や機密情報をアリス・ファンに提供したとは考えていません」と彼は準備した発言の中で述べた。</p><p>アリス・ファン氏はジェンセン・ファン氏とは関係がないが、シンガポールに本拠を置くNVIDIAの顧客であるメガスピード社の元幹部であり、中国諜報機関と協力していたとされる。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Republicans who questioned Nvidia chief executive Jensen Huang in an all-day hearing have said he was evasive and did not come across as credible at times.</p><p>"I think there is a wilful blindness, based upon all of the testimonies today," Republican Congressman Brian Mast, who heads the House Foreign Affairs Committee, said after the hearing.</p><p>Huang was questioned for nearly 12 hours behind closed doors by US lawmakers and told them that he did not believe he gave information about his company to a suspected Chinese spy with whom he had an affair.</p><p>"I do not believe that I ever provided sensitive or confidential information about Nvidia or anything else to Alice Huang," he said in prepared remarks.</p><p>Alice Huang, who is not related to Jensen Huang, is a former executive at Nvidia's Singapore-based customer Megaspeed and is alleged to have been working with Chinese intelligence.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ckjrej1x8zdno?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/02 13:26</span>
+    </div>
+
+    
+    <p class="title-ja">Nvidiaの最高経営責任者、米国の国家安全保障上のリスクを巡る「故意の失明」で告発</p>
+    <p class="title-en"><a href="https://www.france24.com/en/technology/20261202-nvidia-chief-accused-willful-blindness-us-national-security-risks" target="_blank" rel="noopener">Nvidia chief accused of 'willful blindness' over US national security risks</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>火曜日、エヌビディアのジェンセン・フアン最高経営責任者（CEO）が中国スパイ容疑者との関係中の機密漏洩を否定したことを受け、共和党幹部は同氏を国家安全保障上のリスクに対して「故意に盲目だった」と非難した。下院外交委員会のブライアン・マスト委員長は、非公開会議の後、Nvidiaのチップを巡る安全保障上のリスクに対するフアン氏の認識に疑問を呈した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A senior Republican lawmaker accused Nvidia CEO Jensen Huang of “willful blindness” to national security risks on Tuesday after Huang denied disclosing secrets during an affair with a suspected Chinese spy. House Foreign Affairs Committee Chairman Brian Mast questioned Huang’s awareness of security risks surrounding Nvidia’s chips following a closed-door session.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/technology/20261202-nvidia-chief-accused-willful-blindness-us-national-security-risks" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/01 23:12</span>
+    </div>
+
+    
+    <p class="title-ja">インドとパキスタンの対立は現在ストリーミングサービスにも及んでいる</p>
+    <p class="title-en"><a href="https://www.dw.com/en/how-india-pakistan-rivalry-now-extends-to-streaming-services/a-80107562?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">How India-Pakistan rivalry now extends to streaming services</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インド情報放送省は先週、Netflixに対し、ストリーミング大手の初のパキスタンオリジナル作品が12月4日に公開される予定であることから、パキスタンのコンテンツを国内で利用できないようにするよう念を押した。</p><p>月曜日、パキスタン電気通信局は報復措置として、「互恵性、公平な市場アクセス、非差別的扱い」を理由に、パキスタンでのインドのエンターテイメントコンテンツを一時停止するようNetflixに要請した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ファワド・カーンとマヒラ・カーン主演のパキスタンドラマ「ジョー・バチャイ・ハイン・サン・サマイト・ロー」（私たちが心に運ぶすべての愛）を阻止するニューデリーの動きは、2025年5月からの政府勧告に基づいている。</p><p>前月にインド統治下のカシミール地方で観光客に対する致命的な武装勢力による襲撃があったことを受け、当時のインドの規制当局はストリーミングサービスとデジタルプラットフォームに対し、パキスタンの映画、番組、音楽、ポッドキャストを削除するよう指示した。</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>India's Information and Broadcasting Ministry last week reminded Netflix it does not want Pakistani content made available in the country, as the streaming giant's first Pakistani original is scheduled for release on December 4.</p><p>In a tit-for-tat move on Monday, the Pakistan Telecommunication Authority asked Netflix to suspend Indian entertainment content in Pakistan, citing "reciprocity, equitable market access and non-discriminatory treatment."</p><p>New Delhi's move to block the Pakistani series, "Jo Bachay Hain Sang Samait Lo" (All the Love Our Hearts Carry), starring Fawad Khan and Mahira Khan, is based on a government advisory from May 2025.</p><p>Indian regulators at the time told streaming services and digital platforms to pull Pakistani films, shows, music and podcasts, following a deadly militant attack the month prior on tourists in India-administered Kashmir .</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/how-india-pakistan-rivalry-now-extends-to-streaming-services/a-80107562?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/02 11:40</span>
+    </div>
+
+    
+    <p class="title-ja">カリフォルニア州当局、空港からジョン・ウェインの名前を剥奪することに投票</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqe85ngn8g7mo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">California officials vote to strip John Wayne's name from airport</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カリフォルニア州当局は、黒人、アメリカ先住民、同性愛者コミュニティに対する米映画スターの故ジョン・ウェイン氏の人種差別的発言が再び表面化したとして、地方空港から同氏の名前を削除することを可決した。</p><p>オレンジ郡の監督委員会による火曜日の投票により、この施設は西部劇スターの名にちなんで命名されてから約50年が経ち、元の名前であるオレンジ郡空港に戻されることになった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>連邦航空局（FAA）は変更を承認する必要がある。</p><p>「デューク」の愛称で知られるハリウッド俳優は、『アラモ』、『グリーンベレー』、『トゥルー・グリット』などの映画でカウボーイや兵士を演じて名を馳せ、1969年には主演男優賞を受賞した。</p><p>ウェインは1971年のプレイボーイ誌のインタビューで物議を醸した発言をし、その中で複数の民族や少数民族について攻撃的で人種差別的なコメントをした。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Officials in California have voted to remove the name of late US film star John Wayne from a local airport due to resurfaced racist comments he made about black people, Native Americans and the gay community.</p><p>The vote by Orange County's Board of Supervisors on Tuesday restores the facility back to its original name, the Orange County Airport, nearly 50 years after it was named after the western film star.</p><p>The Federal Aviation Administration (FAA) will still need to approve the change.</p><p>The Hollywood actor known as "Duke" made a name for himself playing cowboys and soldiers in films including The Alamo, The Green Berets and True Grit - for which he won the lead actor Oscar in 1969.</p><p>Wayne made the controversial remarks in a 1971 interview with Playboy, in which he made offensive and racist comments about multiple ethnic and minority groups.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqe85ngn8g7mo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/02 08:01</span>
+    </div>
+
+    
+    <p class="title-ja">カリフォルニアの暴風雨、洪水激化で緊急救助要請</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261201-california-storm-prompts-emergency-rescues-flooding-intensifies" target="_blank" rel="noopener">California storm prompts emergency rescues as flooding intensifies</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>火曜日、強力な嵐が南カリフォルニアを襲い、鉄砲水や土砂崩れが発生し、運転手が立ち往生し、１人が行方不明となり死亡したと推定された。集中豪雨によりロサンゼルス全域の道路が冠水し、数百万人が洪水警報を受けました。救急隊はヘリコプターやボート、はしごを使って洪水に取り残された人々を救出した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A powerful storm battered Southern California on Tuesday, triggering flash floods and landslides, stranding motorists and leaving one person missing and presumed dead. Millions were under flood warnings as torrential rain inundated roads across the Los Angeles region. Emergency crews used helicopters, boats and ladders to rescue people trapped by floodwaters.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261201-california-storm-prompts-emergency-rescues-flooding-intensifies" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/01 21:12</span>
+    </div>
+
+    
+    <p class="title-ja">上院民主党が多数派リーダーを選出。そして、SCOTUSは銃法訴訟を検討する</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/01/g-s1-156305/up-first-newsletter-senate-democrats-schumer-van-hollen-jensen-huang-faa-gun-control" target="_blank" rel="noopener">Senate Dems to pick majority leader. And, SCOTUS to weigh gun law case</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>上院民主党議員は今日非公開で会合を開き、次期リーダーを選出する。メリーランド州上院議員クリス・ヴァン・ホーレン氏がトップの座をめぐり、現少数党指導者チャック・シューマー氏（ニューヨーク州）に挑戦している。民主党が中間選挙で大きく勝利した後、ヴァン・ホーレン氏は、有権者は変化を望んでおり、伝統的に赤い地域で共鳴したポピュリズム的な政策を自分が推進できると信じていると主張する。シューマー氏のリーダーシップの下、上院民主党は中間選挙で９議席を獲得し、シューマー氏は手頃な価格と説明責任を優先すると約束した。シューマー氏（76歳）またはヴァン・ホーレン氏（67歳）が勝利するには、次期民主党議員団の過半数に当たる28票が必要となる。上院多数党指導者の行動は次のとおりです。</p><p>エヌビディアのジェンセン・フアン最高経営責任者（CEO）は今週、自身が国家安全保障上のリスクではないことを議会に説得しなければならない。同氏は、中国のスパイ機関と接触した可能性があると米当局が考えている女性との不倫を認めたことを巡り、疑問に直面している。外務委員会と中国特別委員会の下院指導者らは本日、非公開会見を行う。エヌビディアのトップ弁護士ティム・テター氏は水曜日に委員会で証言し、ファン氏は木曜日に上院銀行委員会に出廷する予定だ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Senate Democrats will meet behind closed doors today to choose their next leader. Maryland Sen. Chris Van Hollen is challenging current Minority Leader Chuck Schumer of New York for the top position. After the Democrats' significant midterm win, Van Hollen argues that voters want change and believes he can drive the populist agenda that resonated in traditionally red areas. Under Schumer's leadership, Senate Democrats gained nine seats in the midterms, and he has promised to prioritize affordability and accountability. Schumer, 76, or Van Hollen, 67, will need 28 votes to win — a majority of the incoming Democratic caucus. Here's what a Senate majority leader does .</p><p>Nvidia CEO Jensen Huang must convince Congress this week that he isn't a national security risk. He faces questions about an affair he admitted to with a woman U.S. officials believe may have had contact with a Chinese spy agency. House leaders in the Foreign Affairs and China Select committees will hold a closed-door interview today . Nvidia's top lawyer, Tim Teter, will testify before the committees on Wednesday, and Huang will appear before the Senate Banking Committee on Thursday.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/01/g-s1-156305/up-first-newsletter-senate-democrats-schumer-van-hollen-jensen-huang-faa-gun-control" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/01 15:21</span>
+    </div>
+
+    
+    <p class="title-ja">カナダ政府、AIを利用したサイバー攻撃の疑いを検知</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/01/g-s1-156298/canada-suspected-ai-assisted-cyberattack" target="_blank" rel="noopener">Canadian government detects suspected AI-assisted cyberattack</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カナダのマーク・カーニー首相、2026年11月30日月曜日、オタワの国会議事堂での質問期間に出席。エイドリアン・ワイルド/カナダ通信社（AP経由） キャプションを隠す</p><p>トロント -- カナダ政府は月曜日、ネットワーク内で明らかに人工知能ツールに関係する不正な活動を検出したと発表し、一部の公開ウェブサイトやサービスが一時的にオフラインになる可能性があると警告した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>最高情報責任者室は、この活動は過去数週間にわたって検出されたと述べた。セキュリティパッチがインストールされている間のシャットダウンは予防的であると同社は述べた。</p><p>アニタ・アナンド外務大臣は、カナダ外務省が11月25日に輸出許可の発行に使用されるオンラインシステムに関わる侵害を発見したと述べた。システムは一時的にシャットダウンされ、土曜日に復旧した。</p><p>アナンド氏は、当局が影響を受けたユーザーに連絡し、侵害を調査していると述べた。政府は攻撃者の特定や、情報へのアクセスや盗難があったかどうかについては明らかにしていない。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Canada's Prime Minister Mark Carney attends Question Period on Parliament Hill in Ottawa, Monday, Nov. 30, 2026. Adrian Wyld/The Canadian Press via AP hide caption</p><p>TORONTO — The Canadian government said Monday it had detected unauthorized activity in its networks apparently involving artificial intelligence tools, warning that some public websites and services may temporarily go offline.</p><p>The Office of the Chief Information Officer said the activity was detected over the past several weeks. Any shutdowns would be precautionary while security patches are installed, it said.</p><p>Foreign Affairs Minister Anita Anand said Canada's foreign ministry discovered a breach Nov. 25 involving an online system used to issue export permits. The system was temporarily shut down and restored Saturday.</p><p>Anand said officials were contacting affected users and investigating the breach. The government did not identify the attackers or say whether any information had been accessed or stolen.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/01/g-s1-156298/canada-suspected-ai-assisted-cyberattack" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/02 01:44</span>
+    </div>
+
+    
+    <p class="title-ja">ガーナの新紙幣、紙幣の表紙が違うとの苦情を受けて変更へ</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm62pd9ey59zo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">New Ghana banknote to be changed after complaints it featured wrong sister</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ガーナ中央銀行は、新たに発行された紙幣について、紙幣に登場した有名芸術家の親族が実際に彼女の妹に似ていると苦情を申し立てたことを受け、紙幣を変更すると発表した。</p><p>同銀行は、12月1日に発行された新しい50セディ紙幣（約3ポンド、4ドル相当）が、意図された姉のテオドシア・オコーではなく、著名な科学者レティシア・オベンに似ていることを認めた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>中央銀行は、この国の国旗をデザインした女性オコー氏を表彰するつもりだった。</p><p>しかし、紙幣にはオコーさんの3枚の異なる写真が1枚の肖像画に統合され、最終的に彼女の妹のように見えたと主張し、間違った姉妹の画像の使用を否定した。</p><p>ガーナ銀行は声明で、紙幣の印刷に使用される彫刻の作成中に「通貨製造の技術的および安全性の要件を満たすために」変更が加えられたと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ghana's central bank says it will make changes to a newly released banknote after relatives of the famous artist it featured complained that the image actually resembled her sister.</p><p>The bank admitted that the new 50 cedi note (worth about Â£3; $4) released on 1 December looked like celebrated scientist Letitia Obeng, rather than her older sister Theodosia Okoh, as intended.</p><p>The central bank had intended to recognise Okoh, the woman who designed the country's national flag.</p><p>But it denied using an image of the wrong sister, saying that three different pictures of Okoh had been merged into a single portrait for the banknote, which ended up looking like her sister.</p><p>The Bank of Ghana said in a statement that while creating the engraving used to print the banknote, changes had been made "to meet the technical and security requirements of currency production".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm62pd9ey59zo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/01 23:36</span>
+    </div>
+
+    
+    <p class="title-ja">巨人との暮らし：ザンビアにおける人間とゾウの紛争</p>
+    <p class="title-en"><a href="https://www.dw.com/en/living-with-giants-human-elephant-conflict-in-zambia/a-80034813?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Living with giants: Human-elephant conflict in Zambia</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>「カーテンを開けると、外に大きな象が見えます。」</p><p>レイチェル・カセコさんとその家族は、週に 3 ～ 4 晩ほとんど眠れません。ザンビアのリヴィングストンにある彼らの家には、ゾウの大群が頻繁に侵入します。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>動物たちは、マンゴーやグアバ、あるいは貧しい人口密集地のダンブワで見つけられるあらゆる人間のゴミを探します。</p><p>「夜にゾウが来る音が聞こえたら、すぐに手をたたくと、ゾウは去ってしまうとカセコさんは言います。</p><p>多くの点で、カセコの家は平均的なザンビアの家庭です。しかし、他の場所と違うのは、地元で「下水」として知られている場所、つまりゾウや他の野生動物が夜に餌を食べに来る巨大なゴミ捨て場に近いことです。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>"I just lift the curtain, and I see a big elephant outside."</p><p>Three to four nights a week, Rachael Kaseko and her family barely sleep. Their home in Livingstone, Zambia is frequently invaded by large elephant herds.</p><p>The animals search for mangos, guavas, or whatever human trash they can find in poor, densely populated Dambwa.</p><p>"Immediately when I hear elephants coming at night, I just clap my hands, and they will go away, Kaseko says.</p><p>In many ways, Kaseko's home is an average Zambian household. However, what separates it from others is the close proximity to what is locally known as "The Sewage" — an enormous dumpsite where elephants and other wild animals come to eat at night.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/living-with-giants-human-elephant-conflict-in-zambia/a-80034813?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-02";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
