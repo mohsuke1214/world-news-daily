@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月3日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">1</span></a>
+  
+  <a href="#other">その他・国際 <span class="count">1</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/03 20:58</span>
+    </div>
+
+    
+    <p class="title-ja">ロシアがショッピングセンターを襲撃、致命的な攻撃の波がキエフで大混乱を引き起こす</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ck879rx3ywxxo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Russia strikes shopping centre as wave of deadly attacks causes chaos in Kyiv</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシアがウクライナへの致命的な昼間攻撃を継続する中、木曜朝、キエフのショッピングセンターへのストライキで少なくとも4人が死亡した。</p><p>キエフのビタリ・クリチコ市長は、前日にウクライナ全土で25人が殺害された後、ショッピングセンターの北西にあるオボロン地区でショッピングセンターの屋根が直撃されたと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>キエフ中心部は水曜日に首都で標的にされたいくつかの地域の一つであり、ヴォロディミル・ゼレンスキー大統領は「まったく意図的で、厚かましくて卑劣なロシアのテロ」を非難した。</p><p>キエフでは大量の無人機とミサイルが防空網を圧倒し、混乱と流血を引き起こし、住民は地下鉄の駅に避難し、市内を移動するのに苦労している。</p><p>空襲警報が解除されてから数分後に発生した攻撃後、ショッピングセンターの屋根には大きな穴が空いたのが目に入った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least four people were killed in a strike on a Kyiv shopping centre on Thursday morning, as Russia maintained its campaign of deadly daytime attacks on Ukraine.</p><p>Kyiv Mayor Vitali Klitschko said the roof of a shopping centre was hit in the Obolon area to the north-west of the centre, after 25 people were killed across Ukraine the day before.</p><p>The heart of Kyiv was among several areas targeted in the capital on Wednesday, and President Volodymyr Zelensky condemned "absolutely deliberate, brazen and vile Russian terror".</p><p>The volume of drones and missiles has overwhelmed air defences and caused chaos and bloodshed in Kyiv, with residents sheltering in metro stations and struggling to move around the city.</p><p>A large hole was a visible in the roof of the shopping centre after the attack, which took place several minutes after an all-clear was given following an air-raid alert.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ck879rx3ywxxo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/03 20:46</span>
+    </div>
+
+    
+    <p class="title-ja">アステリックスはアフリカへ、ロミオ・ベッカムはコートへ、マイケル・ケインは思い出した</p>
+    <p class="title-en"><a href="https://www.france24.com/en/tv-shows/arts24/20261203-asterix-goes-to-africa-romeo-beckham-hits-the-court-and-michael-caine-remembered" target="_blank" rel="noopener">Asterix goes to Africa, Romeo Beckham hits the court and Michael Caine remembered</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>今週のarts24フランス映画ショーでは、93歳で亡くなった英国映画界の伝説マイケル・ケインに敬意を表し、彼とフランス映画との永続的なつながりに注目します。また、フランスで人気のガリア人の最新アニメーション アドベンチャー「Astérix: Le Royaume de Nubie」、ポール・キルヒャー、ギョーム・カネ、俳優デビュー作のロミオ・ベッカム主演のテニスドラマ「Forty Love」、メルヴィル・プポー、キアラ・マストロヤンニ、ゴルシフテ・ファラハニ主演のニコラ・パリサーの内省的長編「One Minute to Midnight」もレビューします。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>On this week's arts24 French film show, we pay tribute to British screen legend Michael Caine, who has died at 93, and look at his enduring connection with French cinema. We also review the latest animated adventure of France's favourite Gauls, "Astérix: Le Royaume de Nubie", tennis drama "Forty Love" starring Paul Kircher, Guillaume Canet and Romeo Beckham in his acting debut, and Nicolas Pariser's introspective feature "One Minute to Midnight", starring Melvil Poupaud, Chiara Mastroianni and Golshifteh Farahani.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/arts24/20261203-asterix-goes-to-africa-romeo-beckham-hits-the-court-and-michael-caine-remembered" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/03 20:44</span>
+    </div>
+
+    
+    <p class="title-ja">マルコ・ルビオ氏、ロシア・ウクライナ戦争が他国に波及する可能性があると発言</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/03/nx-s1-6062210/marco-rubio-says-russia-ukraine-war-could-spill-into-other-countries" target="_blank" rel="noopener">Marco Rubio says Russia-Ukraine war could spill into other countries</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>マルコ・ルビオ国務長官は、ドローン攻撃の激化によりNATO紛争の拡大への懸念が高まる中、ロシアの対ウクライナ戦争は国境を越えて波及する可能性があると警告した。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Secretary of State Marco Rubio warns Russia's war on Ukraine could spill beyond its borders as escalating drone attacks raise fears of a wider NATO conflict.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/03/nx-s1-6062210/marco-rubio-says-russia-ukraine-war-could-spill-into-other-countries" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/03 04:00</span>
+    </div>
+
+    
+    <p class="title-ja">AfDの欧州極右政党は公的資金を失う可能性がある</p>
+    <p class="title-en"><a href="https://www.dw.com/en/afd-s-far-right-european-party-could-lose-public-funding/a-80121187?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">AfD's far-right European party could lose public funding</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>月曜に発表された専門委員会の報告書によると、極右政党「主権国家ヨーロッパ（ESN）」の党員らが欧州連合の価値観に「明白かつ重大な違反」をしていることが判明した。</p><p>その結果、ESNは登録抹消に直面する可能性があり、これは欧州締約国としての地位を失い、EU資金へのアクセスを失うことを意味する。欧州の政党や財団を管轄するブロック当局は今後、この問題について決定を下さなければならない。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この報告書は、EU価値観違反疑惑の調査を任務とするEU加盟国の6人の専門家からなる委員会によってまとめられ、欧州締約国にEU価値観に対する責任を負わせることを目的としたEU規制が初めて適用されたことになる。</p><p>ルーヴェン大学公共ガバナンス研究所の上級研究員ワウター・ウルフス氏は、「これはまさに、この特定の規制がどのような可能性を秘めているかを試す実験場だ」とDWに語った。</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Members of the far-right Europe of Sovereign Nations (ESN) party have been found to be in "manifest and serious breach" of European Union values, according to a report by an expert committee published on Monday.</p><p>As a consequence, the ESN could face deregistration, meaning it would lose its status as a European party and thus access to EU funds. The bloc's authority in charge of European parties and foundations now has to decide on the matter.</p><p>The report, compiled by a committee of six experts from across EU member states tasked with investigating alleged breaches of EU values, marks the first time that the EU regulation meant to hold European parties accountable to EU values has been applied.</p><p>"This is really the testing ground of what the possibilities are of this particular regulation," Wouter Wolfs, senior researcher at the Public Governance Institute of the University of Leuven, told DW.</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/afd-s-far-right-european-party-could-lose-public-funding/a-80121187?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/03 20:44</span>
+    </div>
+
+    
+    <p class="title-ja">連立同盟が新たな需要を生み出す中、アイゼンコット首相のネタニヤフ打倒への道は狭まる</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261203-eisenkot-s-path-to-ousting-netanyahu-narrows-as-coalition-ally-sets-new-demand" target="_blank" rel="noopener">Eisenkot's path to ousting Netanyahu narrows as coalition ally sets new demand</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>水曜日、イスラエルの元軍司令官ガディ・アイゼンコット氏の権力への道は、連立パートナーがイスラエルのアラブ主要派閥が支援する少数政権の排除を排除したことで、ベンヤミン・ネタニヤフ首相の追放を目指す同氏の試みが困難になったことで、ますます困難になった。アイゼンコット氏は決着がつかなかった10月の選挙の後、数日以内に信任投票に持ち込むことを目指していた少数政党連合の同盟政党との合意を取り付け、政権樹立に近づいていた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israeli ex-military chief Gadi Eisenkot's path to power grew more difficult on Wednesday after a coalition partner ruled out a minority government backed by Israel's main Arab factions, complicating his attempt to oust Prime Minister Benjamin Netanyahu. Eisenkot was close to forming a government following inconclusive October elections, having secured deals with allied parties ​in a minority ‌coalition that he had sought to bring to a confidence vote within days.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261203-eisenkot-s-path-to-ousting-netanyahu-narrows-as-coalition-ally-sets-new-demand" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/03 20:26</span>
+    </div>
+
+    
+    <p class="title-ja">スーダン、UAEのクアッド離脱を歓迎、内政への「干渉」の停止を求める</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/3/sudan-welcomes-uaes-quad-exit-calls-for-end-to-interference-in-affairs?traffic_source=rss" target="_blank" rel="noopener">Sudan welcomes UAE’s Quad exit, calls for end to ‘interference’ in affairs</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>スーダン外務省は、3年を超える戦争終結を目指して設立された調停者グループ「クアッド」からのアラブ首長国連邦の離脱を歓迎した。</p><p>同省は木曜日の声明で、アブダビの撤退によりハルツームは同グループの残留メンバーとより積極的に関わることが可能になると述べ、この動きの後に「スーダンの内政干渉の終結を示す実践的な措置」が講じられることを期待していると付け加えた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>米国、エジプト、サウジアラビア、アラブ首長国連邦（UAE）が参加するクアッドグループは、2023年4月に勃発したスーダン軍と民兵組織迅速支援部隊（RSF）との間の戦争の終結を仲介する目的で設立された。</p><p>エジプトとサウジアラビアは軍を支持する一方、ＵＡＥは戦争中にＲＳＦを支援したとの疑惑に直面しているが、ＵＡＥは一貫して否定している。</p><p>調停努力の先頭に立つために昨年６月に結成されたクアッドは、アナリストの間では、紛争当事国に対して大きな影響力を行使できる４カ国のグループとみられている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Sudan’s foreign ministry has welcomed the United Arab Emirates’ withdrawal from the Quad group of mediators set up to end the country’s more than three-year war.</p><p>In a statement on Thursday, the ministry said Abu Dhabi’s withdrawal would allow Khartoum to engage more positively with the group’s remaining members, adding that it hoped the move would be followed by “practical steps demonstrating an end to interference in Sudan’s internal affairs”.</p><p>The Quad group , which included the United States, Egypt, Saudi Arabia and the UAE, was set up to help broker an end to the war between Sudan’s military and the paramilitary Rapid Support Forces (RSF), which erupted in April 2023.</p><p>Egypt and Saudi Arabia back the military, while the UAE has faced allegations that it has supported the RSF during the war, which the UAE has consistently denied.</p><p>Formed in June last year to spearhead mediation efforts, the Quad was seen by analysts as a group of four countries that could wield significant influence over the warring parties.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/3/sudan-welcomes-uaes-quad-exit-calls-for-end-to-interference-in-affairs?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/03 05:23</span>
+    </div>
+
+    
+    <p class="title-ja">シリア将軍、アサド大統領顧問、戦争犯罪容疑でフランスに引き渡される</p>
+    <p class="title-en"><a href="https://www.dw.com/en/syria-general-assad-adviser-extradited-to-france-on-war-crime-charges/a-80123821?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Syria general, Assad adviser extradited to France on war crime charges</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フランス当局は、元シリア将軍でバシャール・アサド大統領を追放した顧問が水曜日、引き渡し命令を受けてレバノンからパリに到着したと発表した。</p><p>11月18日にベイルートで逮捕されたバッサム・ハッサンは「本日…レバノン当局からフランス司法当局に引き渡された」と検察当局は声明で述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同局によると、フランス憲兵隊の戦争犯罪対策局は、シャルル・ド・ゴール空港に到着した同氏を拘留した。彼はその日の早い時間に民間航空機でベイルートを出発していた。</p><p>フランスは2023年11月にハッサンに対し、戦争犯罪と人道に対する罪への共謀の罪で令状を発行した。</p><p>この容疑は、長期にわたるシリア内戦の最も血なまぐさい段階の一つであった、2013年のシリア首都近郊でのサリンガス攻撃における彼の役割に関するものである。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>French authorities said a former Syrian general and adviser to ousted President Bashar Assad arrived in Paris from Lebanon on Wednesday on an extradition order.</p><p>Bassam Hassan, who was arrested in Beirut on November 18, was "handed over today ... by the Lebanese authorities to the French judicial authorities," prosecutors said in a statement.</p><p>The French gendarmerie's war crimes office took him into custody as he arrived at Charles de Gaulle Airport, the department said. He had left Beirut on a commercial flight earlier in the day.</p><p>France issued a warrant for Hassan in November 2023, charging him with complicity in war crimes and crimes against humanity.</p><p>The charges pertain to his alleged role in the 2013 sarin gas attacks near the Syrian capital, at one of the bloodiest phases of Syria's long-running civil war.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/syria-general-assad-adviser-extradited-to-france-on-war-crime-charges/a-80123821?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/02 09:01</span>
+    </div>
+
+    
+    <p class="title-ja">ガザで車を道路に走り続けることは並外れた課題となっている</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/01/nx-s1-6057132/keeping-a-car-on-the-road-in-gaza-has-become-an-extraordinary-challenge" target="_blank" rel="noopener">Keeping a car on the road in Gaza has become an extraordinary challenge</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>3年以上にわたる戦争の後、ドライバーは燃料として食用油やタイヤの空気を入れるための干し草を利用しており、ガザで車を道路に走り続けることは並外れた困難とコストとなっている。</p><p>NPR プログラミングのトランスクリプトの精度と可用性は異なる場合があります。トランスクリプト テキストは、エラーを修正したり、音声の更新に一致させるために改訂される場合もあります。音声は、元の放送または出版後に編集される場合があります。 NPR の番組の信頼できる記録は音声記録です。 NPR のプラットフォームと製品には、サードパーティによって作成されたプログラムも含まれていることに注意してください。 NPR はそのコンテンツのトランスクリプトを保証できず、一部のトランスクリプトは自動ツールまたはその他のツールを使用して作成される場合があります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>After more than three years of war, keeping a car on the road in Gaza has become an extraordinary challenge and cost, with drivers turning to cooking oil for fuel and hay to keep their tires inflated.</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/01/nx-s1-6057132/keeping-a-car-on-the-road-in-gaza-has-become-an-extraordinary-challenge" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/03 20:21</span>
+    </div>
+
+    
+    <p class="title-ja">北朝鮮のテコンドーがユネスコの無形文化遺産リストに追加</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/sports/2026/12/3/north-koreas-taekwondo-added-to-unescos-intangible-cultural-heritage-list?traffic_source=rss" target="_blank" rel="noopener">North Korea’s taekwondo added to UNESCO’s Intangible Cultural Heritage list</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>国連機関は、北朝鮮版テコンドー（両国で実践され称賛されている武道）がユネスコの無形文化遺産リストに登録されたと発表した。</p><p>「@UNESCO #IntangibleHeritage Listに新たな登録：朝鮮民主主義人民共和国の伝統武道、テコンドー」とユネスコは木曜日のXへの投稿で、北朝鮮を正式名称で言及したと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同庁は別の投稿で、テコンドー実践者は「強い体格と技術を開発し、強さ、勇気、自信、自己規律、謙虚さなどの特性を育む」と述べた。</p><p>「競技会やデモは国民の祝日などの重要な機会に開催され、この要素はテレビ番組、文学、芸術の人気のテーマである」と付け加えた。</p><p>厳重に要塞化された国境を維持する両国は、異なるバージョンのテコンドーを発展させてきており、ソウルはテコンドーをオリンピックの地位を獲得した競技スポーツとして推進しており、一方、北朝鮮はその伝統的な武道のルーツを強調している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>North Korea’s version of taekwondo – a martial art practised and celebrated in both Koreas – has been inscribed on UNESCO’s Intangible Cultural Heritage list, the United Nations agency said.</p><p>“New inscription on the @UNESCO #IntangibleHeritage List: Taekwon-Do, traditional martial art in the Democratic People’s Republic of Korea,” UNESCO said on Thursday in a post on X, referring to North Korea by its official name.</p><p>In a separate post, the agency said practitioners of taekwondo “develop a strong physique and techniques, nurturing traits such as strength, courage, self-confidence, self-discipline and modesty”.</p><p>“Competitions and demonstrations are held on significant occasions such as folk holidays, and the element is a popular topic of television programmes, literature and art,” it added.</p><p>The two Koreas, which maintain a heavily fortified border, have developed distinct versions of taekwondo, with Seoul promoting it as a competitive sport that gained Olympic status, while Pyongyang has emphasised its traditional martial arts roots.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/sports/2026/12/3/north-koreas-taekwondo-added-to-unescos-intangible-cultural-heritage-list?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/03 19:41</span>
+    </div>
+
+    
+    <p class="title-ja">議会を大幅に拡大するモディ首相の法案が議員らによって可決された</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c6d91e88kv40o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Modi's bills to dramatically expand parliament cleared by lawmakers</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インド議会上院は、国議会と州議会の規模を拡大し、国の選挙地図を書き直すための一連の法案を可決した。</p><p>この法案はここ数十年で最も重要な選挙改革の一つとみなされ、賛成１７７票、反対６５票で所要の３分の２の過半数を獲得した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼らは、下院の議席を543議席から最大850議席まで50％拡大することを目指しており、議席の3分の1を女性のために確保するという急遽計画を立てている。</p><p>火曜日に下院を通過したこの法案は、大統領の承認を得る前に少なくとも14のインドの州議会で承認される必要がある。</p><p>木曜日の投票は、上院（ラジャ・サバ）での嵐のような2日間の討論の末に行われた。議会を含む一部の野党は、ナレンドラ・モディ首相率いる党が選挙区の境界を自分たちに有利に引き直すために急いで改革を推し進めたと主張しているが、同党はこの容疑を否定している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The upper House of India's parliament has passed a package of bills to expand the size of the national and state legislatures and redraw the country's electoral map.</p><p>The bills, considered one of the most significant electoral reforms in decades, got the required two-thirds majority with 177 voting in favour and 65 against.</p><p>They seek to expand the lower house by 50%, from 543 to up to 850 seats, and fast-track plans to reserve a third of seats for women.</p><p>The bills, which were passed by the lower house on Tuesday, will now have to be ratified by at least 14 Indian state legislatures before being sent for presidential assent.</p><p>Thursday's vote came after a stormy two-day debate in the upper House, or Rajya Sabha. Some opposition parties including the Congress have alleged that Prime Minister Narendra Modi's party has pushed through the reform in haste to redraw electoral boundaries in its favour - a charge it denies.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6d91e88kv40o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/03 15:07</span>
+    </div>
+
+    
+    <p class="title-ja">中国は東南アジアの億万長者に対してどの程度の影響力を持っているのでしょうか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/how-much-influence-does-china-have-over-southeast-asia-s-billionaires/a-80118019?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">How much influence does China have over Southeast Asia's billionaires?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドネシアの鉱山王からタイの農業王、フィリピンの不動産開発業者に至るまで、東南アジアで最も裕福な起業家の多くは中国移民の子孫である。</p><p>マレーシアとタイの最も裕福な個人またはビジネスファミリー 8 人のうち、それぞれの国で 7 人が中国系です。フォーブスのリアルタイム億万長者追跡調査によると、インドネシアとフィリピンでは、そのうち6人が中国のルーツを持っているという。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ベトナムは唯一の例外で、国内の億万長者8人全員がベトナム人だ。</p><p>中国系の実業家は何世代にもわたって、東南アジアの経済発展に重要な役割を果たしてきましたが、同時に中国本土の世界経済への統合にも貢献してきました。</p><p>しかし、中国政府が東南アジア全域に経済的、政治的影響力を拡大するにつれ、これらの長年にわたる商業ネットワークに対する中国の影響力と、この地域における中国の影響力に疑問が生じている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>From Indonesian mining magnates to Thai agricultural tycoons and Philippine property developers, many of Southeast Asia's wealthiest entrepreneurs descend from Chinese immigrants.</p><p>Of the eight richest individuals or business families in Malaysia and Thailand , seven in each country are of Chinese descent. In Indonesia and the Philippines, six of them have Chinese roots, according to Forbes' real-time billionaire tracker.</p><p>Vietnam is the only exception, with all eight billionaires in the country being ethnic Vietnamese.</p><p>For generations, Chinese-descended business families have played an instrumental role in Southeast Asia's economic development, while also helping mainland China integrate into the global economy.</p><p>But as Beijing expands its economic and political influence across Southeast Asia, questions arise China influence on these longstanding commercial networks and its leverage in the region .</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/how-much-influence-does-china-have-over-southeast-asia-s-billionaires/a-80118019?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/02 21:59</span>
+    </div>
+
+    
+    <p class="title-ja">より大きな議会、再描画された選挙区：モディ首相の計画はインドにとって何を意味するのか</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/02/g-s1-156571/a-bigger-parliament-redrawn-districts-what-modis-plan-could-mean-for-india" target="_blank" rel="noopener">A bigger Parliament, redrawn districts: What Modi's plan could mean for India</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ファイル - 2026年7月20日月曜日、インドのニューデリーで、モンスーンセッションの初日に国会議事堂の外でメディアに演説するインドのナレンドラ・モディ首相。サンジーブ・ラストギ/AP キャプションを隠す</p><p>ニューデリー — インドの議会は、議会の規模を少なくとも半分に拡大し、議席の33%を女性のために確保する新法案を可決したことを受け、大幅に拡大する見通しである。これは女性の代表を増やすことを目的とした動きである。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この拡大は、2011年国勢調査の人口統計を利用して、より多くの議席を収容できるよう議会の投票境界線を引き直すことによって実行される。</p><p>この変更は議会における代表のバランスを変えるものであり、投票境界線の引き方、州の代表のあり方、拡大された国会における女性の役割に影響を与えるだろう。</p><p>インドは現在、インドの28の州と8つの連邦直轄地域の有権者を代表する国会下院に543の選挙議席を持っている。火曜日に可決された新法案により、議席数は543議席から最大850議席に拡大される。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>FILE - Indian Prime Minister Narendra Modi addresses the media outside Parliament House on the opening day of the monsoon session, in New Delhi, India, Monday, July 20, 2026. Sanjeev Rastogi/AP hide caption</p><p>NEW DELHI — India's Parliament is set to become significantly larger, after its lower house passed new legislation that will expand its size by at least half and reserve 33% of seats for women, a move aimed at increasing their representation.</p><p>The expansion would be carried out by redrawing parliamentary voting boundaries to accommodate more seats, using population figures from the 2011 census.</p><p>The changes would alter the balance of representation in Parliament, with implications for how voting boundaries are drawn, how states are represented and the role of women in an expanded national legislature.</p><p>India currently has 543 elected seats in the Lok Sabha, the lower house of Parliament, which represents voters across the country's 28 states and 8 federally-controlled territories. The new legislation passed Tuesday will increase its size from 543 seats to as many as 850.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/02/g-s1-156571/a-bigger-parliament-redrawn-districts-what-modis-plan-could-mean-for-india" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/03 20:45</span>
+    </div>
+
+    
+    <p class="title-ja">Nvidiaのトップ弁護士、拡大捜査でフアンの証言に反論</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261203-nvidia-s-top-lawyer-contradicts-huang-testimony-in-widening-inquiry" target="_blank" rel="noopener">Nvidia's top lawyer contradicts Huang testimony in widening inquiry</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Nvidiaの法務顧問は、同社CEOのジェンセン・ファン氏と中国のスパイとされる中国人実業家との不倫がもたらす潜在的な国家安全保障上のリスクを調査する下院委員会との終日の非公開会見で、「率直な」発言をした。ティム・テター氏はパネルディスカッションに対し、ファン氏とメガスピード・インターナショナルの元幹部アリス・ファン氏の不倫関係を知って驚いたと語った。しかし、テター氏は、NVIDIA の事業に関する議員の多くの質問に何時間もかけて詳細に答えました。 FRANCE 24のフレイザー・ジャクソン記者が米国ワシントンDCからレポートする。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Nvidia's general counsel was “forthright” during a daylong closed-door interview with House committees probing the potential national security risks posed by the company's CEO Jensen Huang's affair with a Chinese businesswoman believed to be a spy for China. Tim Teter told the panels he was taken aback when he learned about Huang's affair with Alice Huang, the former executive at Megaspeed International. But Teter provided hours of detailed answers to lawmakers’ many questions about Nvidia’s operations. FRANCE 24's Fraser Jackson reports from Washington DC, United States.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261203-nvidia-s-top-lawyer-contradicts-huang-testimony-in-widening-inquiry" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/03 15:42</span>
+    </div>
+
+    
+    <p class="title-ja">沈没した貨物船から物資を回収するために海に出たキューバ人たち</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/03/nx-s1-6063350/cuba-sunken-cargo-ship" target="_blank" rel="noopener">Cubans brave the sea to scavenge goods from a sunken cargo ship</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月2日水曜日、キューバ、アルテミサ州マリエルのラ・エラドゥラ・ビーチで、貨物船ハリマ号の難破により海岸に打ち上げられた貨物を回収する人々。ホルヘ・ルイス・バニョス/AP キャプションを隠す</p><p>キューバ、プラヤ・ラ・エラドゥーラ — キューバの港近くで先週起きたハリマ号コンテナ船の沈没は、国の深刻な経済危機に苦しむ住民にとっては思いがけない幸運となった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>プラヤ・ラ・エラドゥーラやマリエル港近くの他の地域の住民は、食品、洗面用品、衣類、タイヤ、家電製品を求めてビーチをくまなく探している。</p><p>11月26日の沈没から6日後の水曜日、人々はまだ遠くに浮かんでいる開いたコンテナからこぼれた冷蔵庫や家具の破片を集めていた。</p><p>マリエル在住のセルジオ・アルバレスさんは、背中に小型冷蔵庫を背負ってゆっくりとビーチを歩いた。アルバレスさんは「他には何も見つからなかった。潜ろうと海に入ったが、潮が非常に満ちていた」と語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>People recover cargo washed ashore following the shipwreck of the cargo vessel Halima on La Herradura Beach in Mariel, Artemisa province, Cuba, Wednesday, Dec. 2, 2026. Jorge Luis Baños/AP hide caption</p><p>PLAYA LA HERRADURA, Cuba — The sinking of the Halima container ship near a Cuban port last week has been a windfall for residents suffering from the country's severe economic crisis.</p><p>Residents of Playa La Herradura and other areas near the port of Mariel have combed the beaches for food products, toiletries, clothing, tires and household appliances.</p><p>On Wednesday, six days after the Nov. 26 sinking, people were still collecting refrigerators and pieces of furniture that had spilled out of open containers floating in the distance.</p><p>Mariel resident Sergio Alvarez walked slowly along the beach with a small refrigerator strapped to his back. "I didn't find anything else. I went into the water to dive, but the tide is very high," said Alvarez.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/03/nx-s1-6063350/cuba-sunken-cargo-ship" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/03 12:46</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、カリフォルニア空港からジョン・ウェイン氏の名前を剥奪した決定を非難</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqj3k8gj8xlgo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Trump condemns decision to strip John Wayne's name from California airport</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、ハリウッド映画スターの故ジョン・ウェイン氏の人種差別的発言を理由に空港から名前を剥奪するというカリフォルニア州当局の決定を批判した。</p><p>トランプ大統領はソーシャルメディアで「連邦政府はこの動きに100％反対しており、それに応じて行動する」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同氏は、オレンジ郡当局が火曜日の投票で３対２の投票で空港の名前変更を「不当に」投票したと批判した。</p><p>ジョン・ウェイン空港（SNA）を元の名前であるオレンジカウンティ空港に戻すという決定は、1971年のプレイボーイ誌のインタビューでジョン・ウェイン空港が黒人とアメリカ先住民について人種差別的な発言をし、同性愛者コミュニティを軽視するために同性愛嫌悪的な中傷を行ったことに端を発している。</p><p>投票には連邦航空局の承認が必要だ。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump has criticised a decision by officials in California to strip late Hollywood film star John Wayne's name from an airport, over racist comments the actor made.</p><p>Taking to social media, Trump said: "The Federal Government is 100% against this move, and will act accordingly".</p><p>He criticised officials in Orange County for "unfairly" voting to rename the airport in a 3-2 vote on Tuesday.</p><p>The decision to restore John Wayne Airport (SNA) to its original name, Orange County Airport, stems from a 1971 Playboy interview in which the actor made racist comments about black people and Native Americans, and used a homophobic slur to disparage the gay community.</p><p>The vote still needs to be approved by the Federal Aviation Administration.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqj3k8gj8xlgo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/03 04:43</span>
+    </div>
+
+    
+    <p class="title-ja">米議会、さらなる「エプスタインファイル」公開を求める</p>
+    <p class="title-en"><a href="https://www.dw.com/en/us-congress-seeks-further-epstein-files-release/a-80122636?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">US Congress seeks further 'Epstein files' release</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国上院は、亡くなった性犯罪者ジェフリー・エプスタインに関するさらなるファイルの公開につながる可能性のある提案を全会一致で承認し、署名するかどうかの決定はドナルド・トランプ大統領に委ねられた。</p><p>この法案は議会を難なく通過し、火曜日に反対票を投じた下院議員はわずか4名だった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>上院では、議員らは水曜日に採決を行わず、法案承認に全会一致の声高な同意を表明するという異例の措置を講じた。</p><p>いわゆるエプスタインファイルの問題と、もし公開されるとしたらどの範囲まで公開されるべきかという問題は、2019年に性的人身売買容疑での裁判を待っている間にこの影響力のある投資家が刑務所で自殺して以来、米国で政治的に非難されてきた。</p><p>彼らの解放はトランプ氏が2024年に選挙運動を行った多くの争点の1つだったが、後に公約を完全に履行できなかったとして非難に直面した。米国当局が有罪とみなした形ではなかったものの、公開された記録には彼自身の名前もしばしば登場した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The US Senate unanimously approved a proposal that could lead to the release of more files related to the deceased sex offender Jeffrey Epstein , leaving President Donald Trump with a decision on whether to sign it.</p><p>The bill swept through Congress with ease, with only four members of the lower chamber, the House of Representatives, voting against it on Tuesday.</p><p>In the Senate, members took the rare step of voicing unanimous vocal consent to approve the legislation rather than holding a vote on Wednesday.</p><p>The issue of the so-called Epstein files and to what extent they should be released — if at all — has been a politically charged one in the US ever since the influential financier took his own life in prison in 2019 while awaiting a trial on sex trafficking charges.</p><p>Releasing them was one of many issues Trump campaigned on in 2024, although he later faced accusations of failing to fully meet his pledge. His own name also often appeared in the records that were released, though not in a manner deemed incriminating by US authorities.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/us-congress-seeks-further-epstein-files-release/a-80122636?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/03 20:58</span>
+    </div>
+
+    
+    <p class="title-ja">ボツワナ、給水ポンプ故障による40頭以上のゾウの死を調査</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmx2905gy18qo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Botswana investigates deaths of over 40 elephants after water pump failure</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ボツワナのカラハリ砂漠の広大で乾燥した荒野では、世界最大の陸上動物でさえも、給水ポンプという単純な機械に頼って生きています。</p><p>中央カラハリ動物保護区の人里離れた場所で給水システムが故障し、野生動物にとって不可欠な水源が遮断され、少なくとも41頭のゾウが死亡したとみられる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>野生動物担当官がゴペのダイヤモンド鉱山の近くで死骸を発見した。そこでは、動物たちは長期の日照りを生き抜くために地下から水飲み場に汲み上げられた水に頼っている。</p><p>周囲の荒野でさらに多くのゾウが死亡したかどうかを確認するため、上空からの捜索が行われている。</p><p>政府は火曜日の声明で、「予備評価では、地域の水供給インフラの損傷を受けて、長期にわたる断水がゾウの死の原因である可能性が高いと指摘している」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In the vast, dry wilderness of Botswana's Kalahari Desert, even the world's largest land animals can depend on a simple piece of machinery for survival â a water pump.</p><p>At least 41 elephants are suspected to have died after a water-pumping system broke down in a remote part of the Central Kalahari Game Reserve, cutting off a vital source of water for wildlife.</p><p>Wildlife officers discovered the carcasses near a diamond mine in Gope, where animals rely on water pumped from underground to watering holes to survive prolonged dry spells.</p><p>An aerial search is under way to establish whether more elephants have died in the surrounding wilderness.</p><p>"Preliminary assessment points to prolonged water deprivation as the likely cause of the elephant deaths, following damage to water-supply infrastructure in the area," the government said in a statement on Tuesday.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmx2905gy18qo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="other">その他・国際</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/03 20:14</span>
+    </div>
+
+    
+    <p class="title-ja">戦争への備え：英国の家庭は「Be Ready」キャンペーンの下で緊急事態に備える</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261203-war-readiness-uk-households-prepare-for-emergencies-under-be-ready-campaign" target="_blank" rel="noopener">War readiness: UK households prepare for emergencies under 'Be Ready' campaign</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>英国政府が「Be Ready」キャンペーンを開始してからわずか1カ月余り、一部の家庭ではすでに必需品の相当量の備蓄を始めている。この取り組みでは、全国の人々に対し、外部からの援助なしで少なくとも3日間は持ちこたえる十分な食料、水、毛布、その他の基本的必需品を備蓄するよう呼びかけている。その目的は、英国の国土強靱性を強化し、家庭が緊急事態に対処できるようにすることです。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Just over a month after the UK government launched its "Be Ready" campaign, some households are already building up substantial stockpiles of essential supplies. The initiative urges people across the country to keep enough food, water, blankets and other basic necessities to last at least three days without outside assistance. The aim is to strengthen the UK's national resilience and ensure households are better prepared to cope with emergencies.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261203-war-readiness-uk-households-prepare-for-emergencies-under-be-ready-campaign" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-03";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
