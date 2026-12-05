@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月6日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/06 01:39</span>
+    </div>
+
+    
+    <p class="title-ja">エマニュエル・マクロン氏、自身の遺産を擁護</p>
+    <p class="title-en"><a href="https://www.france24.com/en/tv-shows/a-week-in-france/20261205-emmanuel-macron-defends-his-legacy" target="_blank" rel="noopener">Emmanuel Macron defends his legacy</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フランスのエマニュエル・マクロン大統領は憲法により連続３期目の大統領職に就くことができないが、タイム誌との最近のインタビューで５年後に再出馬を検討するかもしれないと語った。彼の残した功績とその影響について、ゲストのヴィヴィアン・ウォルトと話し合いました。彼女はその雑誌のために大統領に3回インタビューした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>French President Emmanuel Macron is constitutionally barred from a third consecutive term in office, but he said in a recent interview with Time Magazine that he might consider running again in five years’ time. I discussed his legacy and impact with our guest Vivienne Walt. She’s interviewed the president three times for the magazine.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/a-week-in-france/20261205-emmanuel-macron-defends-his-legacy" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/06 01:25</span>
+    </div>
+
+    
+    <p class="title-ja">ホルムズ海峡での米軍F-16墜落事故の原因は同士討ちか？</p>
+    <p class="title-en"><a href="https://www.france24.com/en/is-friendly-fire-to-blame-for-the-us-f-16-crash-in-the-strait-of-hormuz" target="_blank" rel="noopener">Is friendly fire to blame for the US F-16 crash in the Strait of Hormuz?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>金曜にホルムズ海峡近くで墜落したF-16戦闘機は、同士討ちの被害を受けたようだ。当初、イラン軍は同機を撃墜したと主張していたが、現在は別の米軍F-16による誤撃撃墜であると主張している。米中央軍はまだこの説明を確認しておらず、当局者らは墜落原因の調査が進行中だとしている。詳細と分析は、FRANCE 24国際情勢編集者のケテバン・ゴルジェスタニ氏による。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>An F-16 fighter jet that crashed Friday near the Strait of Hormuz appears to have been the victim of friendly fire. Initially, the Iranian military had claimed to have shot down the aircraft, but it now says it was shot down by mistake by another US F-16. US Central Command has not yet confirmed this account and officials say an investigation into the causes of the crash is underway. Details and analysis by FRANCE 24 international affairs editor Kethevane Gorjestani.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/is-friendly-fire-to-blame-for-the-us-f-16-crash-in-the-strait-of-hormuz" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/05 23:44</span>
+    </div>
+
+    
+    <p class="title-ja">アルメニアの平等法草案、クィア国民に懐疑を残す</p>
+    <p class="title-en"><a href="https://www.dw.com/en/armenia-s-draft-equality-law-leaves-queer-citizens-skeptical/a-80135231?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Armenia's draft equality law leaves queer citizens skeptical</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アムステルダムで、29 歳のハイク・ハコビアンさんは、ついに肩越しに見ずに通りを歩くことができるようになりました。 8年前、生活は大きく変わっていました。アルメニア出身のゲイ男性ハコビアンさんは、他のLGBTQ+活動家らが母国で襲撃された後、オランダに亡命を求めた。</p><p>「何年も経った今でも、襲撃者たちはまだ処罰されていない。おそらく襲撃者たちが処罰されていたら、私はアルメニアを離れるという決断を再考しただろうが、それは誰でもできる、逃げ出すことができるというメッセージだった」とハコビアンさんはDWに語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>最近アルメニアを訪問した際も、注目を集めないよう派手な服装を避けた。ハコビアンさんは、努力にもかかわらず、依然として視線を捉えていたと語った。</p><p>アルメニアは現在、性的指向を保護特性として初めて盛り込んだ新たな平等法を議論している。楽観的な声は依然慎重だが、この前例のない措置は、少なくとも机上では、最終的に変化をもたらす可能性がある。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In Amsterdam, 29-year-old Hayk Hakobyan can finally walk down the street without looking over his shoulder. Eight years ago, life was very different. Hakobyan, a gay man from Armenia, sought asylum in the Netherlands after he and other LGBTQ+ activists were attacked in their home country.</p><p>"Years later, the attackers still have not been punished. Maybe if the attackers had been punished, I would have reconsidered my decision to leave Armenia , but it was a message that anyone can do it and get away with it," Hakobyan told DW.</p><p>Even during a recent visit to Armenia, he avoided wearing flamboyant clothes so he would not draw attention. Despite his efforts, Hakobyan said he still caught stares.</p><p>Armenia is now debating a new equality law that, for the first time, includes sexual orientation as a protected characteristic. While optimistic voices remain cautious, this unprecedented step could finally bring change — at least on paper.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/armenia-s-draft-equality-law-leaves-queer-citizens-skeptical/a-80135231?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/05 01:21</span>
+    </div>
+
+    
+    <p class="title-ja">モスクワ、ICEに拘留されているロシアのテレビジャーナリストの釈放を要求</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/04/g-s1-156938/ice-detains-russian-journalist-mikhail-akinchenko" target="_blank" rel="noopener">Moscow demands the release of a Russian TV journalist in ICE custody</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>モスクワ—ロシアは今週初めに米国でのビザ関連容疑で国営メディア記者の一人を逮捕したことを非難し、拘束を「法外」かつ「違法」と呼び、ロシアで活動する米国人ジャーナリストに対しても同様の措置をとると脅した。</p><p>外務省のマリア・ザハロワ報道官は外務省の公式ウェブサイトに掲載した声明で、「米国が我が国のジャーナリストを直ちに解放し、適切な謝罪をしなければ、ロシア側は国際関係に適用される互恵原則に従って行動せざるを得なくなる」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>国土安全保障省の声明によると、ロシアの国営テレビチャンネル１の記者ミハイル・アキンチェンコ氏が、水曜日、バージニア州アーリントンで、FBI捜査官の支援を受けて、移民・関税執行局の捜査部門である国土安全保障捜査局の特別捜査官によって逮捕された。</p><p>この逮捕はワシントンのロシア大使館が最初に発表した。</p><p>拘束を確認した国土安全保障省の声明は、アキンチェンコ氏を米国制裁法に違反した「犯罪的不法滞在者」と呼び、「追放手続きの結果が出るまでICEの拘留が続く」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>MOSCOW — Russia has denounced the arrest earlier this week of one of its state media journalists on visa-related charges in the U.S. — calling the detention "outrageous" and "unlawful," while threatening similar actions against American journalists working in Russia.</p><p>"If Washington does not immediately release our journalist and offer him a proper apology, the Russian side will be compelled to act in accordance with the principle of reciprocity, as applied in international relations," said Foreign Ministry spokesperson Maria Zakharova in a statement posted to the ministry's official website.</p><p>Mikhail Akinchenko, a reporter with Russia's Channel One state television, was arrested by special agents with Homeland Security Investigations, the investigative arm of Immigration and Customs Enforcement, aided by FBI agents, in Arlington, Va., on Wednesday, according to a Homeland Security statement.</p><p>The arrest was first announced by Russia's embassy in Washington.</p><p>The Homeland Security statement confirming the detention called Akinchenko a "criminal illegal alien" who had violated U.S. sanctions laws and said he "will remain in ICE custody pending the outcome of his removal proceedings."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/04/g-s1-156938/ice-detains-russian-journalist-mikhail-akinchenko" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/06 02:15</span>
+    </div>
+
+    
+    <p class="title-ja">ヒズボラ首長、グループの「存在」を守るための政治活動を誓う</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/5/hezbollah-chief-vows-political-campaign-to-defend-groups?traffic_source=rss" target="_blank" rel="noopener">Hezbollah chief vows political campaign to defend group’s ‘existence’</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ヒズボラは、その指導者が運動の「存在」を守るための政治キャンペーンを発表する中、レバノン政府に対する抗議活動を継続すると誓った。</p><p>ヒズボラ支持者らは、爆発物密売事件を司法評議会に付託するという政府の前例のない決定に対して、数日間抗議活動を行っており、政府はこれを存亡の脅威とみなしている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ヒズボラのナイム・カセム事務総長は土曜日のテレビ演説で、「私たちの存在を守るためのキャンペーンの開始を発表する」と述べ、ヒズボラを弱体化させようとする国家の取り組みと彼が表現したものに対して反抗的な口調を打ち出した。</p><p>「私たちは、政治的・司法的侵略と呼ばれるものを打ち破るため、政治的行動、デモ、あらゆる正当な手段を通じて自らを守る」と述べた。</p><p>カセム氏は、「我々は司法評議会だけを超えて結集しているわけではない」と付け加えた。同氏はまた、「国を未知の世界に押し込む政治的・司法的敵意」で政府を非難した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hezbollah has vowed to continue protests against Lebanon’s government as its leader announced a political campaign to defend the movement’s “existence”.</p><p>Hezbollah supporters have been protesting for days against the government’s unprecedented decision to refer an explosives trafficking case to the Judicial Council, something it sees as an existential threat.</p><p>“I announce the start of a campaign to defend our existence,” Hezbollah Secretary-General Naim Qassem said in a televised speech on Saturday, striking a defiant tone against what he described as state efforts to undermine the group.</p><p>“We will defend ourselves through political action, demonstrations and every legitimate means to defeat what we call political and judicial aggression,” he said.</p><p>“We are not mobilising only over the Judicial Council,” Qassem added. He also accused the government of “political and judicial hostility that pushes the country into the unknown”.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/5/hezbollah-chief-vows-political-campaign-to-defend-groups?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/06 00:33</span>
+    </div>
+
+    
+    <p class="title-ja">イランは米国本土を攻撃することはできないが、米軍基地を爆撃することはできる：ドーハフォーラムでアラグチ氏</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/5/iran-cant-hit-us-soil-but-it-can-bomb-us-bases-araghchi-at-doha-forum?traffic_source=rss" target="_blank" rel="noopener">Iran can’t hit US soil, but it can bomb US bases: Araghchi at Doha Forum</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イランは米国本土を攻撃することはできないが、米軍基地を爆撃することはできる：ドーハフォーラムでアラグチ氏</p><p>イランのアッバス・アラグチ外相は「事態はいつでも制御不能になる可能性がある」と警告した。同氏は、イランは米国本土を攻撃できないため近隣諸国の米軍基地を標的にしていると述べ、一方で民間施設も攻撃されたことを認め、「ロケット弾が手に負えなくなることもある」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Iran can’t hit US soil, but it can bomb US bases: Araghchi at Doha Forum</p><p>Iranian Foreign Minister Abbas Araghchi warns “things can spiral out of control at any moment”. He says Iran targets US bases in neighbouring nations as it cannot strike US soil, while admitting civilian sites have also been hit, saying “sometimes a rocket goes out of hand”.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/5/iran-cant-hit-us-soil-but-it-can-bomb-us-bases-araghchi-at-doha-forum?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/05 22:45</span>
+    </div>
+
+    
+    <p class="title-ja">AI兵器の脅威に「今すぐ行動せよ」英国スパイ長官が警告</p>
+    <p class="title-en"><a href="https://www.dw.com/en/act-now-on-ai-weapons-threat-warns-uk-spy-chief/a-80149332?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">'Act now' on AI weapons threat, warns UK spy chief</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>英国の対外情報機関長官は土曜日、人工知能（AI）の危険に立ち向かうために「今すぐ行動」するよう世界に訴えた。</p><p>MI6長官のブレーズ・メトレウェリ氏は、カタールのドーハフォーラムでの演説で、この技術は紛争を加速させるために使用されており、化学兵器、生物兵器、自律型兵器へのアクセスを加速させる可能性があると警告した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同氏はドーハの代表団に対し、「AIは生活を向上させる驚くべき可能性を秘めているが、紛争を加速させ不信感を高めるためにも利用されていることは明らかだ」と語った。</p><p>「そして、その危険は現実です。ここ数週間、AI によって発見された脆弱性が暴露され悪用される前に防御者が急いでパッチを当てようとしており、サイバーセキュリティへの影響を目の当たりにしています。」</p><p>彼女の警告は、サイバー攻撃の増加を警告し、食料やその他の必需品の緊急備蓄を国民に求めている政策立案者や技術関係者の意見と一致している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The chief of the United Kingdom's foreign intelligence agency on Saturday urged the world to "act now" to confront the dangers of artificial intelligence (AI).</p><p>Blaise Metreweli, the head of MI6, used a speech at the Doha Forum in Qatar to warn that the technology is being used to accelerate conflict and could speed access to chemical, biological or autonomous weapons.</p><p>"For all its incredible life-enhancing potential, it is clear that AI is also being used to accelerate conflict and drive mistrust," she told delegates in Doha.</p><p>"And the peril is real. In recent weeks, we've seen the impact on cybersecurity as defenders race to patch vulnerabilities discovered by AI before they are exposed and exploited."</p><p>Her warning chimes with those from policymakers and technology insiders, who have flagged a rise in cyberattacks and as the public is urged to keep emergency stockpiles of food and other essentials.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/act-now-on-ai-weapons-threat-warns-uk-spy-chief/a-80149332?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/04 20:40</span>
+    </div>
+
+    
+    <p class="title-ja">上院議員らはNVIDIA取締役会への召喚を求めている。そして、最近の攻撃を受けて湾岸戦争が拡大する可能性がある</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/04/g-s1-157031/up-first-newsletter-jensen-huang-ai-encryption-syria-iran-us-israel-war" target="_blank" rel="noopener">Senators call for subpoenas of Nvidia's board. And, Gulf war could expand after recent strikes</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Nvidiaの最高経営責任者（CEO）ジェンスン・ファン氏は昨日、自社のチップが中国に密輸されたことを初めて認めた。議員らは上院銀行委員会の公聴会で、エヌビディアの高度なAIチップがどのようにして中国に行き着いたのか、また米国当局が中国へのAIチップ密輸容疑で捜査を受けているとしているメガスピード社幹部のアリス・ファン氏との関係について、ファン氏を激しく非難した。上院議員らはおよそ3時間にわたり、黄氏の判断とリーダーシップに疑問を呈し、エヌビディアの地政学的な重要性とそれに伴う国家安全保障のリスクに対する同氏の理解に懐疑的な姿勢を表明した。同氏の対応に不満を抱いた彼らは、NVIDIAの取締役会メンバーとハワード・ラトニック商務長官に状況について証言を強要する召喚状を要求した。 Here are the takeaways from the hearing .</p><p>国家安全保障局は、主要な AI 研究所が、インターネット セキュリティを危険にさらし、プライベート チャットをハッキングしやすくする暗号化に対する潜在的な脅威を特定したと述べています。英国国家サイバーセキュリティ局は、これらの脆弱性はRSAや楕円曲線暗号など広く使用されている暗号化ツールに影響を与えると発表したが、詳細は機密のままだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Nvidia CEO Jensen Huang admitted for the first time yesterday that his company's chips were smuggled into China. Lawmakers grilled Huang during a Senate Banking Committee hearing about how Nvidia's advanced AI chips ended up in China and his relationship with Alice Huang, an executive at Megaspeed, a company U.S. officials say is under investigation for smuggling AI chips to China. For roughly three hours, senators questioned Huang's judgment and leadership, expressing skepticism about his understanding of Nvidia's geopolitical significance and the associated national security risks. Frustrated by his responses, they called for subpoenas to compel Nvidia's board members and Commerce Secretary Howard Lutnick to testify about the situation. Here are the takeaways from the hearing .</p><p>The National Security Agency says that leading AI labs have identified potential threats to encryption , jeopardizing internet security and making private chats easier to hack. Britain's National Cyber Security Agency announced that these vulnerabilities affect widely used encryption tools, including RSA and elliptic-curve cryptography, though details remain confidential.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/04/g-s1-157031/up-first-newsletter-jensen-huang-ai-encryption-syria-iran-us-israel-war" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/06 03:08</span>
+    </div>
+
+    
+    <p class="title-ja">パキスタン鉱山への武装攻撃で8人死亡、外国人3人が死亡</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm782xw1dw56o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Three foreigners among eight killed in militant attack on Pakistan mine</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パキスタンのバロチスターン地域の鉱山プロジェクトに対する武装勢力の攻撃で、外国人３人とパキスタン人５人が死亡したと政府が発表した。</p><p>パキスタン外務省によると、死者の中にはオーストラリア人１人と南アフリカ人２人が含まれていた。殺害された人々は特定されていない。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>当局者らは、この攻撃で他の人が人質に取られ、さらに14人が負傷したと述べた。政府によると、人質救出作戦中に襲撃者７人が死亡した。</p><p>バロチスタン解放戦線（BLF）はレコ・ディク銅採掘プロジェクトへの攻撃の犯行声明を出し、人質46名を人質に取っており、そのうち2名は南アフリカ人、残り2名はオーストラリア人であると発表した。</p><p>パキスタン西部は分離主義者の暴力が多発しており、過激派組織の中でもBLFが独立を求めている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Three foreign nationals and five Pakistanis have been killed in a militant attack on a mining project in the Balochistan region of Pakistan, the government says.</p><p>One Australian and two South Africans were among the dead, Pakistan's foreign ministry said. Those killed have not been identified.</p><p>Officials said others had been taken hostage, while a further 14 had been wounded in the attack. Seven attackers were killed during a hostage rescue operation, the government said.</p><p>The Balochistan Liberation Front (BLF) claimed responsibility for the attack on the Reko Diq copper mining project, and said it had taken 46 hostages, two of which were South African and two others Australian.</p><p>The western region of Pakistan is prone to separatist violence, with the BLF among militant groups seeking its independence.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm782xw1dw56o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/06 01:35</span>
+    </div>
+
+    
+    <p class="title-ja">パキスタン動物園で珍しいホワイトライオンの赤ちゃんが来園者を喜ばせる</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/5/rare-white-lion-cubs-delight-visitors-at-pakistan-zoo?traffic_source=rss" target="_blank" rel="noopener">Rare white lion cubs delight visitors at Pakistan zoo</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パキスタン動物園で珍しいホワイトライオンの赤ちゃんが来園者を喜ばせる</p><p>パキスタン北西部のペシャワール動物園では、生後2か月の珍しいホワイトライオンの赤ちゃん2頭が来園者を魅了している。彼らは母親ヒーラの世話の下ですくすくと育っている。ホワイト ライオンはアフリカ ライオンの珍しい遺伝的色の変異であるため、彼らの誕生は動物園にとって注目に値する追加です。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Rare white lion cubs delight visitors at Pakistan zoo</p><p>Two rare two-month-old white lion cubs are captivating visitors at Peshawar Zoo in north-western Pakistan, where they are thriving under their mother Heera’s care. Their birth is a notable addition to the zoo, as white lions are a rare genetic colour variation of the African lion.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/5/rare-white-lion-cubs-delight-visitors-at-pakistan-zoo?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/06 01:24</span>
+    </div>
+
+    
+    <p class="title-ja">パキスタンの地雷攻撃で少なくとも5人が死亡、数十人が依然として人質となっている</p>
+    <p class="title-en"><a href="https://www.france24.com/en/at-least-five-killed-in-pakistan-mine-attack-dozens-still-held-hostage" target="_blank" rel="noopener">At least five killed in Pakistan mine attack, dozens still held hostage</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パキスタン南西部バロチスターン州の鉱山施設が地域分離主義者らに襲撃され、人質状態が続いている。数人が殺害され、さらに約２０人のパキスタン人と外国人が人質になった。バロチスタン州の高官は、約950人が救出され、残りの人質を解放する作戦が進行中であると述べた。キャロライン・ボームの小説。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A hostage situation is underway after an attack on a mining facility in Pakistan's southwestern Balochistan province by regional separatists. Several people were killed and around two dozen more Pakistani and foreign nationals have been taken hostage. Balochistan's top official said that around 950 people had been rescued and that an operation was underway to free the remaining hostages. Story by Caroline Baum.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/at-least-five-killed-in-pakistan-mine-attack-dozens-still-held-hostage" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/04 22:14</span>
+    </div>
+
+    
+    <p class="title-ja">スリランカ人が職業訓練にドイツを選ぶ理由</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-more-sri-lankans-choose-germany-for-vocational-training/a-80141340?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why more Sri Lankans choose Germany for vocational training</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ジャヌ・シェハンさんは、食料、電気、燃料の不足につながった2022年の経済危機の最中にスリランカの高校を卒業した。</p><p>彼はドイツの職業教育訓練 (VET) プログラムに応募することにしました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>VET は、訓練生が専門学校での教育と訓練が行われる企業での実務経験を組み合わせるというドイツの概念です。</p><p>9月、シェハンさんはシュトゥットガルト南部の都市近くのエンプフィンゲンで、プロのトラック運転手として3年間の研修を開始した。</p><p>「ドイツは私にとって夢でした」と彼はDWに語り、VETプログラムでドイツに来たいとずっと思っていたと付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Janu Shehan graduated from high school in Sri Lanka during the island nation's 2022 economic crisis that led to shortages of food, electricity and fuel.</p><p>His decided to apply for a Vocational Education and Training (VET) program in Germany .</p><p>VET is a German concept where trainees combine education in vocational schools and practical work experience in companies where training takes place.</p><p>In September, Shehan began a three-year traineeship as a professional truck driver in Empfingen, near the southern city of Stuttgart.</p><p>"Germany was a dream for me," he told DW, adding that he had always wanted to come to Germany under the VET program.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-more-sri-lankans-choose-germany-for-vocational-training/a-80141340?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/06 01:59</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、カリフォルニアの森の名前を映画スターのジョン・ウェインにちなんで改名</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c67423j09vwzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Trump renames California forest after film star John Wayne</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、過去の人種差別的発言を理由にサンタアナ空港が故ジョン・ウェインの名前を削除してから数日後、南カリフォルニアの森の名前をジョン・ウェインにちなんだ名前に変更した。</p><p>トランプ大統領は、金曜日に署名された大統領令で、新しく改名されたオレンジカウンティ空港の東に位置するサンバーナーディーノ国有林をジョン・ウェイン国有林と呼ぶと宣言した。彼はまた、近くの山頂を俳優にちなんで「サンティアゴ・ピーク」と改名した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>今週初め、オレンジ郡当局はウェインが1970年代のインタビューで行った人種差別的で同性愛嫌悪的な発言が再び表面化したとして、空港からウェインの名前を削除することを決議した。</p><p>トランプ大統領はこの決定を批判し、行動を起こすと表明していた。</p><p>「私はそれが好きではありません。そのアイデアが好きな人はいますか？」トランプ大統領は金曜日、南カリフォルニアのロナルド・レーガン大統領図書館で行った演説中に聴衆にこう尋ねた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump has renamed a Southern California forest after John Wayne days after the Santa Ana airport removed the late actor's name over past racist comments.</p><p>Trump declared that the San Bernardino National Forest, located east of the newly renamed Orange County Airport, will now be called John Wayne National Forest in an executive order signed on Friday. He also renamed a nearby mountain summit, Santiago Peak, after the actor.</p><p>Earlier this week, Orange County officials voted to remove Wayne's name from the airport over racist and homophobic comments the actor made in a 1970s interview resurfaced.</p><p>Trump had criticised the decision and vowed to take action.</p><p>"I don't like it. Does anybody like that idea?" Trump asked the crowd during a speech on Friday at the Ronald Reagan Presidential Library in Southern California.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c67423j09vwzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/06 01:22</span>
+    </div>
+
+    
+    <p class="title-ja">ICE職員がテキサス州男性を射殺、重傷</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/5/ice-officers-shoot-and-critically-injure-texas-man?traffic_source=rss" target="_blank" rel="noopener">ICE officers shoot and critically injure Texas man</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ICE職員がテキサス州男性を射殺、重傷</p><p>テキサス州で交通停止後、ICE職員がホセ・マルコス・イザギーレ氏を射殺、重傷を負わせた。サンアントニオでのこの事件は、捜査員がトランプ大統領の大量国外追放運動を実行する中で全米で起きた一連のICE銃乱射事件の最新のものである。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>ICE officers shoot and critically injure Texas man</p><p>ICE officers shot and critically injured Jose Marcos Izaguirre after a traffic stop in Texas. This incident in San Antonio is the latest in a string of ICE shootings across the US as agents carry out Trump’s mass deportation drive.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/5/ice-officers-shoot-and-critically-injure-texas-man?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/06 01:04</span>
+    </div>
+
+    
+    <p class="title-ja">米陸軍銃殺隊、フォートフッド銃撃犯ニダル・ハサンを処刑へ</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261205-us-army-firing-squad-set-to-execute-fort-hood-shooter-nidal-hasan" target="_blank" rel="noopener">US Army firing squad set to execute Fort Hood shooter Nidal Hasan</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米陸軍銃殺隊は土曜日、2009年にフォートフッド軍事基地で起きたテロ攻撃で13人を殺害した元陸軍精神科医ニダル・ハサンを処刑する。死刑執行はテキサス州グリニッジ標準時19時に行われる予定で、米陸軍の銃殺隊が有罪判決者に死刑を執行するのは1961年以来初めてとなる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A US Army firing squad will execute Nidal Hasan, a former Army psychiatrist who killed 13 people in a 2009 terrorist attack at the Fort Hood military base, on Saturday. The execution is set to take place at 19:00 GMT in Texas, and it will be the first time since 1961 that a US Army firing squad will carry out a death sentence for a convict.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261205-us-army-firing-squad-set-to-execute-fort-hood-shooter-nidal-hasan" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/05 02:45</span>
+    </div>
+
+    
+    <p class="title-ja">飛行機がハバナ上空にキューバの無料選挙を求めるビラを投下</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/04/nx-s1-6065247/planes-drop-leaflets-cuba" target="_blank" rel="noopener">Planes drop leaflets over Havana calling for free Cuban elections</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ハバナ — 金曜日、小型飛行機2機がハバナ上空に自由選挙や言論の自由などの権利を求めるビラを散布したが、キューバのミゲル・ディアスカネル大統領は反政府挑発として非難した。</p><p>誰がこの作戦を組織したのかはすぐには明らかにならなかった。目撃者らは、キューバの首都上空を飛行する２機の飛行機を見たと述べ、人々と治安当局者が島の国会議事堂付近に集まり始めたという。 AP通信の記者は少なくとも1機の飛行機を目撃した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>"何てことだ！"何百枚ものチラシが空から落ちてくると、身元不明の女性が叫び声を上げ、ある男性は危険な化学物質が含まれているのではないかと大声で疑問を呈した。</p><p>目撃者らは、飛行機の1機に平和のシンボルが描かれているのを目撃し、警察が彼らの手からチラシを奪い取ったと語った。飛行機は小さな荷物も投下したが、中に何が入っていたかはすぐには分からなかった。荷物を奪って逃げた人もいた。</p><p>チラシについてどう思うかと尋ねると、ハバナ在住のケニア・ドミンゲスさん（49）は肩をすくめた。 「ここでは何でも起こり得る」と彼女は言った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>HAVANA — Two small planes dropped leaflets over Havana on Friday demanding rights including free elections and free speech, in a move denounced by Cuban President Miguel Díaz-Canel as an anti-government provocation.</p><p>It wasn't immediately clear who organized the operation. Witnesses said they saw two planes flying over the Cuban capital, as people and security officials began to gather near the island's Capitol. AP journalists saw at least one of the planes.</p><p>"Oh my god!" an unidentified woman exclaimed as hundreds of flyers fell from the sky, with one man wondering aloud if they included dangerous chemicals.</p><p>Witnesses said they saw a peace symbol on one of the planes, and that police snatched flyers from their hands. The planes also dropped small packages, although it wasn't immediately clear what was in them. Some people seized the packages and ran.</p><p>When asked what she made of the flyers, 49-year-old Havana resident Kenia Domínguez shrugged. "Anything can happen here," she said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/04/nx-s1-6065247/planes-drop-leaflets-cuba" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/06 01:51</span>
+    </div>
+
+    
+    <p class="title-ja">ナイジェリア中部の村襲撃で武装集団少なくとも30人死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/5/armed-men-kill-at-least-30-in-village-attacks-in-central-nigeria?traffic_source=rss" target="_blank" rel="noopener">Armed men kill at least 30 in village attacks in central Nigeria</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>地域住民の指導者らによると、ナイジェリアではプラトー州のいくつかの村が武装集団に襲撃され、数十人が死亡した。</p><p>木曜日と金曜日の襲撃は、共同体紛争に悩まされているバルキン・ラディ地区で発生した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ベロム民族コミュニティの利益を代表するベロム青年モルダー協会（BYM）は土曜日、この襲撃で少なくとも30人が死亡したと発表した。 1,000以上の家屋といくつかの教会が破壊され、数千人が避難を余儀なくされたと付け加えた。</p><p>州政府と警察は襲撃を認めたが、死傷者数は明らかにしていない。</p><p>住民数人が依然として行方不明となっているが、影響を受けた地域社会との意思疎通が困難なため、完全な死者数を確定する取り組みが妨げられていると、地域住民の指導者ルワン・テンウォン氏がアナドル通信に語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Dozens of people have been killed in Nigeria as armed men attacked several villages in Plateau State, according to community leaders.</p><p>The attacks on Thursday and Friday were in the Barkin Ladi area, which is beset by communal conflicts.</p><p>The Berom Youth Moulders Association (BYM), which represents the interests of the Berom ethnic community, said on Saturday that at least 30 people were killed in the attacks. More than 1,000 homes and several churches were destroyed, forcing thousands to flee, it added.</p><p>The state government and police confirmed the attacks but gave no casualty numbers.</p><p>Several residents remained unaccounted for, while difficulties communicating with affected communities hampered efforts to establish the full death toll, community leader Rwang Tengwong told the Anadolu news agency.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/5/armed-men-kill-at-least-30-in-village-attacks-in-central-nigeria?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/06 00:57</span>
+    </div>
+
+    
+    <p class="title-ja">ユネスコ、ゼリージュのモザイク芸術を文化遺産リストに追加、アルジェリアとモロッコの緊張が再燃</p>
+    <p class="title-en"><a href="https://www.france24.com/en/unesco-adds-zellige-mosaic-art-to-heritage-list-reigniting-algerian-moroccan-tensions" target="_blank" rel="noopener">UNESCO adds zellige mosaic art to heritage list, reigniting Algerian-Moroccan tensions</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ユネスコは、アルジェリアのゼリージュモザイク芸術を無形遺産リストに追加しました。複雑な幾何学模様で知られる釉薬をかけたセラミック モザイク アートの一種であるゼリージは、何世紀にもわたって北アフリカ各地の記念碑、宮殿、伝統的な家々を飾ってきました。アルジェリアの国連大使はこの発表を歓迎したが、この芸術形式の起源をめぐるアルジェとラバトの間の長年にわたる文化的対立も再燃した。ユネスコの広報担当者は、両国は「この共有遺産を祝う」べきだと述べ、この登録は所有権を認めるものではないと強調した。 Story by Carolyn Lamboley.</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>UNESCO has added Algeria’s zellige mosaic art to its intangible heritage list. A form of glazed ceramic mosaic art known for its intricate geometric patterns, Zellige has adorned monuments, palaces, and traditional homes across North Africa for centuries. While Algeria's ambassador to the UN hailed the announcement, it has also reignited a long-standing cultural row between Algiers and Rabat over the art form's origins. A UNESCO spokesperson said both countries should "celebrate this shared heritage," stressing the listing is not a recognition of ownership. Story by Carolyn Lamboley.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/unesco-adds-zellige-mosaic-art-to-heritage-list-reigniting-algerian-moroccan-tensions" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-06";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
