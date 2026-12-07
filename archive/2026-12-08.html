@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月8日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">1</span></a>
+  
+  <a href="#other">その他・国際 <span class="count">1</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/08 07:59</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、ウクライナ支援と民主党との予算論争を巡る軍事シフトを脅す</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/7/trump-threatens-ukraine-aid-military-shift-over-budget-row-with-democrats?traffic_source=rss" target="_blank" rel="noopener">Trump threatens Ukraine aid, military shift over budget row with Democrats</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、民主党議員が今週新たな連邦予算の可決を阻止した場合、同国の国際援助と軍事拠点を大幅に縮小すると脅した。</p><p>議会は金曜日までに連邦予算を可決しなければ、政府機関閉鎖に直面することになる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領は月曜日のソーシャルメディアへの投稿で、戦争で荒廃したウクライナへの援助を含む特定の資金を差し控えると脅し、民主党に新たな歳出措置を承認するよう圧力をかけようとした。</p><p>「もし民主党が政府機関閉鎖を強行すれば、我々はアジア、ヨーロッパ（ウクライナとNATOを含む）、アフリカ、そして世界の他の地域から軍隊を移動させざるを得なくなる。加えて、我々はウクライナを含め、これ以上の対外援助を与える立場にはなくなる」とトランプ大統領は書いた。</p><p>同氏は、不法入国した移民に対する援助も削減すると付け加え、米国におけるソマリア人のディアスポラは「100％」不法入国者であると誤って特徴づけた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>United States President Donald Trump has threatened to drastically pull back the country’s international aid and military footprint if Democratic lawmakers block the passage of a new federal budget this week.</p><p>Congress has until Friday to pass federal funding or face a government shutdown.</p><p>In a social media post on Monday, Trump attempted to pressure Democrats into approving the new spending measures by threatening to withhold certain funds, including aid earmarked for war-torn Ukraine.</p><p>“If the Democrats force a Shutdown, we will be forced to move our Troops from Asia, Europe (including Ukraine and NATO), Africa, and other parts of the World. In addition, we will not be in a position to give any further Foreign Aid, including to Ukraine,” Trump wrote.</p><p>He added that he would also cut aid for immigrants who entered the country irregularly, and he falsely characterised the Somali diaspora in the US as “100%” undocumented.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/7/trump-threatens-ukraine-aid-military-shift-over-budget-row-with-democrats?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/08 07:52</span>
+    </div>
+
+    
+    <p class="title-ja">英国、16歳未満に対する全面的なソーシャルメディア禁止の開始日を2027年5月に設定</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261207-uk-may-2027-social-media-ban-under-16s" target="_blank" rel="noopener">UK sets May 2027 start date for sweeping social media ban on under-16s</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>英国政府は月曜日、2027年5月26日から16歳未満の子供のソーシャルメディアへのアクセスを禁止すると発表し、子供のオンラインプラットフォームへのアクセスを制限する国が増えていることに加わることになる。禁止の対象となるのはTikTok、Instagram、Facebook、YouTubeなどのプラットフォームで、ユーザーをより長くオンライン状態に保つように設計された機能が対象となる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Britain will ban children under 16 from accessing social media from May 26, 2027, the government said on Monday, joining a growing number of countries restricting children's access to online platforms. The ban will cover platforms including TikTok, Instagram, Facebook and YouTube, targeting features designed to keep users online longer.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261207-uk-may-2027-social-media-ban-under-16s" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/08 02:08</span>
+    </div>
+
+    
+    <p class="title-ja">ベルギーの殺人犯、娘と服を交換して脱獄</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw23j99l87y8o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Belgian murderer swaps clothes with daughter to escape prison</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ベルギーで有罪判決を受けた殺人犯が、面会に来ていた10代の娘と服や場所を交換した後、脱獄した。</p><p>元夫殺害の罪で30年間服役していたジェシカ・ランチーニさんは日曜日、他の家族とともにブリュッセル近郊の刑務所から出所した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>元精神科医は、首都郊外にあるハイテク施設ハーレンをパートナーと2人の娘とともに訪問した。</p><p>伝えられるところによると、監督なしでの訪問中、ランチーニさんは長女と服を交換することができ、その後長女を残して刑務所から出て行った。 15歳の少女は現在、母親の逃亡に関して取り調べを受けている。</p><p>ランチーニ容疑者は現在も逃走中で、逮捕されれば逃走罪で最高３年の懲役刑が科せられる可能性があり、ベルギーの刑法には今年追加された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A convicted murderer has escaped from prison in Belgium after swapping clothes - and places - with her teenage daughter who had been visiting her.</p><p>Jessica Lancini, who was serving 30 years for killing her ex-husband, walked out with other family members from the prison near Brussels on Sunday.</p><p>The former psychiatrist was visited by her partner and two daughters at the high-tech Haren facility on the outskirts of the capital.</p><p>During the visit, which was reportedly unsupervised, Lancini was able to swap clothes with her eldest daughter and later walked out of the jail - leaving her daughter behind. The 15-year-old is now being questioned over her mother's escape.</p><p>Lancini is still on the run and if caught faces up to three years in prison for the offence of escape, which was added to the Belgian penal code this year.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw23j99l87y8o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/08 00:38</span>
+    </div>
+
+    
+    <p class="title-ja">ドイツの極右政党AfDが初の国家統治の準備を進める中、抵抗が高まっている</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/07/g-s1-156830/germany-afd-saxony-anhalt-ulrich-siegmund" target="_blank" rel="noopener">As Germany's far-right AfD prepares to govern its first state, resistance is growing</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ハレ、ドイツ — ハレの小さな都市の中世の市場広場に群衆が集まっています。群衆には3つの共通点があります。彼らは全員地元のビジネスオーナーで、移民であり、一世もいれば二世、三世もいるが、全員がその日は店を閉めている。</p><p>彼らは、東部ザクセン・アンハルト州が人口の高齢化を補うためにいかに移民労働者に依存しているかを示すためにここに来た。しかし、今秋初めの州選挙では、極右政党「ドイツのための選択肢」（AfD）が大量国外追放を公約した選挙戦で地滑り的な勝利を収めた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ザクセン・アンハルト州のウルリヒ・ジークムント党首が今週、ドイツ初のＡｆＤ州首相に就任することを望んでおり、ＡｆＤに投票しなかった人々の結集が高まっている。</p><p>その中には42歳のワセム・アル・イードもいる。彼は成人向けの職業訓練センターである自分のビジネスを開く代わりに、まっすぐ市場広場にやって来ました。彼は11年前にシリアから亡命した。当時ドイツ人は難民の到着を歓迎していた。アンゲラ・メルケル元首相の下、ドイツは100万人以上の亡命希望者を受け入れ、その多くはシリアから来たものだった。 2022年にロシアによる本格的な侵攻が始まって以来、さらに100万人のウクライナ難民がドイツに流入している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>HALLE, Germany — On a medieval market square in the small city of Halle, a crowd is gathering. The throng has three things in common. They are all local business owners, they are all immigrants — some first-generation, others second or third — and they have all shut up shop for the day.</p><p>They are here to show how reliant the eastern state of Saxony-Anhalt is on immigrant workers to offset its aging population. But in state elections earlier this fall, the far-right Alternative for Germany (AfD) won a landslide victory on a campaign promising mass deportations.</p><p>As Ulrich Siegmund, the party's leader in Saxony-Anhalt, hopes to become Germany's first AfD state premier this week, those who didn't vote for the AfD are mobilizing.</p><p>Among them is 42-year-old Wassem al-Eed. He came straight to the market square instead of opening his business, a vocational training center for adults. He fled Syria 11 years ago — at a time when Germans applauded refugees as they arrived. Under former Chancellor Angela Merkel, Germany welcomed more than a million asylum seekers, many from Syria. Another million Ukrainian refugees have come to Germany since the start of Russia's full-scale invasion in 2022.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/07/g-s1-156830/germany-afd-saxony-anhalt-ulrich-siegmund" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/08 08:02</span>
+    </div>
+
+    
+    <p class="title-ja">パレスチナ人ジャーナリストがガザの子供たちとオンラインテレビ番組を開始</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/07/nx-s1-6034586/a-palestinian-journalist-started-an-online-tv-show-with-gazas-children" target="_blank" rel="noopener">A Palestinian journalist started an online TV show with Gaza's children</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ガザの廃墟の地下室から、オンライン テレビ番組を通じて子供たちのグループが自分たちの生活について世界に伝えます。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>From a basement in the ruins of Gaza, a group of children tell the world about their lives through an online TV show.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/07/nx-s1-6034586/a-palestinian-journalist-started-an-online-tv-show-with-gazas-children" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/08 07:07</span>
+    </div>
+
+    
+    <p class="title-ja">超正統派の兵役免除要求でアイゼンコットは窮地に陥る</p>
+    <p class="title-en"><a href="https://www.france24.com/en/tv-shows/a-propos/20261207-military-exemptions-demand-by-ultra-orthodox-places-eisenkot-in-bind" target="_blank" rel="noopener">Military exemptions demand by ultra-Orthodox places Eisenkot in bind</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルで急成長する超正統派ユダヤ人コミュニティに対する兵役免除を維持するという激しく物議を醸した要求は、ベンヤミン・ネタニヤフ政権を長年悩ませてきた。現在、ベテラン首相の後任を求めているこの人物は、ユダヤ人の宗教学生の例外的な地位を維持することを最大の関心事としている高齢のラビたちの審議にも部分的に負っている。ガディ・アイゼンコット氏は日曜日、少数政権でネタニヤフ首相を追放するのに十分な支持を得ているが、超正統派議員との提携を通じたより広範な連立政権の可能性を依然として維持していると述べた。 66歳の元軍司令官は、120議席中7議席を占めており、そのため彼の連立政権が政治的に実行可能となる可能性があるユダヤ教律法統一党（UTJ）の支持を得ようとしている。 FRANCE 24 のシャロン・ガフニーが、チャタム・ハウスの中東および北アフリカ・プログラムのシニア・コンサルティング・フェローであるヨッシ・メケルバーグと対談します。同氏は、超正統派はガディ・アイゼンコットに対し「最も痛みを伴う譲歩」を求めるだろうと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Deeply controversial demands to preserve military service exemptions for Israel's burgeoning ultra-Orthodox Jewish community had for years plagued the government of Benjamin Netanyahu. Now, the man seeking to replace the veteran prime minister is also beholden in part to the deliberations of ageing rabbis, whose overwhelming concern is preserving the exceptional status of Jewish religious students. Gadi Eisenkot on Sunday said he had enough support to oust Netanyahu with a minority government, but was still holding out for a broader coalition potentially through a partnership with ultra-Orthodox lawmakers. The 66-year-old former military chief has been trying to woo the United Torah Judaism (UTJ) party, which holds seven out of 120 parliamentary seats and could therefore make his coalition more politically viable. FRANCE 24's Sharon Gaffney speaks with Yossi Mekelberg, Senior Consulting Fellow with the Middle East and North Africa Programme at Chatham House. He says that the ultra-orthodox faction will exact "the most painful concessions" from Gadi Eisenkot.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/a-propos/20261207-military-exemptions-demand-by-ultra-orthodox-places-eisenkot-in-bind" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/08 07:06</span>
+    </div>
+
+    
+    <p class="title-ja">レバノン軍、ヒズボラ支持者に催涙ガスを発射</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/7/lebanese-army-fires-tear-gas-at-hezbollah-supporters?traffic_source=rss" target="_blank" rel="noopener">Lebanese army fires tear gas at Hezbollah supporters</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>レバノン軍、ヒズボラ支持者に催涙ガスを発射</p><p>レバノン軍は、ダールエルバイダル爆発物輸送事件を司法議会に付託するという政府の決定に反対して道路を封鎖した殉教者広場のデモ参加者に催涙ガスを発射した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Lebanese army fires tear gas at Hezbollah supporters</p><p>The Lebanese army fired tear gas at protesters in Martyrs’ Square after they blocked a road in opposition to the government’s decision to refer the Dahr el-Baidar explosives shipment case to the Judicial Council.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/7/lebanese-army-fires-tear-gas-at-hezbollah-supporters?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/08 00:21</span>
+    </div>
+
+    
+    <p class="title-ja">アイゼンコット氏、ネタニヤフ首相をイスラエル首相の座から引きずり下ろす投票を前に連立拡大に向け協議中</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmp3e89w1k08o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Eisenkot in talks to broaden coalition ahead of vote that would unseat Netanyahu as Israel PM</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルの野党指導者ガディ・アイゼンコットは、議会での重要な承認投票を前に、連立を拡大する取り組みを強化している。</p><p>日曜日に期限が切れる数時間前に、アイゼンコット氏はベンヤミン・ネタニヤフ首相による長年の統治に終止符を打つ「緊急」少数政権を樹立したと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ヤシャル党党首が首相になるには、イスラエルのアラブ政党、あるいはこれまで投票でネタニヤフ首相を支持していたいくつかの極右政党や超正統派政党の支援が必要だが、投票は木曜までに予定されていない。</p><p>現職の右派政党リクードは議員に対し、ライバルの内閣を承認しないよう求めている。</p><p>イスラエルの法律では、議長が新政府樹立を国会議員に通知してから7日以内に議会で信任投票を実施しなければならず、現在その投票は12月14日までに実施される必要がある。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israel's opposition leader Gadi Eisenkot is stepping up efforts to broaden his coalition ahead of a key vote of approval in parliament.</p><p>Just hours before a deadline expired on Sunday, Eisenkot said he had formed an "emergency" minority government which would bring an end to years of rule by Benjamin Netanyahu.</p><p>To become prime minister, the Yashar party leader needs the support of Israel's Arab parties or several far-right or ultra-Orthodox parties which previously backed Netanyahu in the vote which is not expected before Thursday.</p><p>The incumbent's right-wing Likud party has urged MPs not to approve his rival's cabinet.</p><p>Under Israeli law, a confidence vote must be held in parliament within seven days of the speaker informing MPs that a new government has been formed - that vote now needs to be held by 14 December.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmp3e89w1k08o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/08 06:19</span>
+    </div>
+
+    
+    <p class="title-ja">ニューヨークで中華料理シェフ殺害で十代の若者3人が起訴</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261207-three-teens-indicted-over-killing-of-chinese-chef-in-new-york" target="_blank" rel="noopener">Three teens indicted over killing of Chinese chef in New York</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ニューヨークの裁判所は月曜日、職場からブルックリンの自宅まで地下鉄で移動していた42歳の中華料理人シェフを撲殺したとして、ティーンエイジャー3人を起訴した。この事件はニューヨークと北京で大衆の悲しみと怒りを引き起こした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>New York courts on Monday indicted three teenagers for beating to death a 42-year-old Chinese chef who was travelling on the subway from his work to his Brooklyn home. The incident has sparked mass grief and outrage in New York and Beijing.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261207-three-teens-indicted-over-killing-of-chinese-chef-in-new-york" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/08 00:54</span>
+    </div>
+
+    
+    <p class="title-ja">バロチスタンの武装勢力はパキスタンの海外投資推進に悪影響を与えるだろうか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/will-balochistan-militancy-harm-pakistan-s-foreign-investment-push/a-80161468?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Will Balochistan militancy harm Pakistan's foreign investment push?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パキスタンの反政府勢力バロチスターン州で先週末に起きた鉱山プロジェクトへの攻撃で外国人３人が死亡したことで、同地域に投資する国際企業に安全保障上のリスクが改めて浮き彫りになった。</p><p>カナダのバリック・マイニングは事件後、レコ・ディク金・銅採掘プロジェクトの操業を停止した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>パキスタン当局によると、オーストラリアと南アフリカからの外国人３人を含む８人が死亡したこの襲撃事件について、分離主義過激派組織バロチスタン解放戦線（ＢＬＦ）が犯行声明を出した。</p><p>この攻撃は、パキスタンが、ほとんど未開発の鉱物資源に企業を誘致するために、イスラマバードで国際鉱物投資フォーラムを主催した数週間後に発生した。しかし、最近の攻撃により、特にバロチスタン州における大規模投資の保護について疑問が生じている。</p><p>BLFは、バロチスタン州でパキスタン国家と戦っているいくつかの分離主義者グループの1つである。同州の独立を目指し、治安部隊、インフラ、外国投資が関わるプロジェクトをますます標的にしている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The killing of three foreign nationals in an attack over the weekend on a mining project in Pakistan's restive Balochistan province has again shed light on the security risks posed to international companies investing in the region.</p><p>Canada's Barrick Mining suspended operations the Reko Diq gold and copper mining project after the incident.</p><p>The Balochistan Liberation Front (BLF), a separatist militant group, claimed responsibility for the attack that killed eight people, including three foreign nationals from Australia and South Africa, according to Pakistani authorities.</p><p>The attack comes weeks after Pakistan hosted an international minerals investment forum in Islamabad to attract companies to its largely untapped mineral resources. However, the recent attack raises questions about protecting major investments, particularly in Balochistan.</p><p>The BLF is among several separatist groups fighting the Pakistani state in Balochistan. It seeks independence for the province and has increasingly targeted security forces, infrastructure, and projects involving foreign investment.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/will-balochistan-militancy-harm-pakistan-s-foreign-investment-push/a-80161468?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/07 22:51</span>
+    </div>
+
+    
+    <p class="title-ja">マレーシア、安全上の懸念にもかかわらず、子どもを含むミャンマー人1,450人を国外追放</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/07/g-s1-157819/malaysia-deports-1-450-myanmar-nationals-including-children-despite-safety-fears" target="_blank" rel="noopener">Malaysia deports 1,450 Myanmar nationals, including children, despite safety fears</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月7日月曜日、マレーシアのルムットにある海軍基地に移動中のミャンマー国民の1人がバスから外を眺める。ヴィンセント・ティアン/AP キャプションを隠す</p><p>マレーシア、マンジュン — マレーシアは月曜、3か月以内で2回目の海上作戦で、子供を含むミャンマー人1,450人を国外追放した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ミャンマーは2021年に軍が政権を掌握して以降、武力紛争と政情不安に見舞われている。帰還者の中に少数派イスラム教徒のロヒンギャがいるかどうかは不明だ。国連最高裁判所は11月、2017年の残忍な軍事弾圧でミャンマーがミャンマーに対して大量虐殺を犯したとの判決を下した。</p><p>マレーシア内務省は、強制送還者らは14カ所の入国者収容所に収容され、ミャンマー海軍艦艇3隻で送還されたと発表した。声明によると、このグループは男性1,265人、女性152人、13歳から17歳の男子26人、女子7人で構成されていた。</p><p>声明によると、今回の措置は外国人収容の長期化への対応、入国管理施設の過密状態の緩和、政府の財政負担の軽減が目的とされている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>One of Myanmar nationals looks out from a bus while being transporting to a navy base in Lumut, Malaysia, Monday, Dec. 7, 2026. Vincent Thian/AP hide caption</p><p>MANJUNG, Malaysia — Malaysia deported Monday 1,450 Myanmar nationals, including children, in a second sea-based operation in less than three months.</p><p>Myanmar has suffered an armed conflict and political instability following the military's seizure of power in 2021. It was unclear if any of the returnees were minority Muslim Rohingya. The United Nations' top court ruled in November that Myanmar committed genocide against them in a brutal 2017 military crackdown.</p><p>Malaysia's home ministry said the deportees were kept in 14 immigration detention depots and were sent back on three Myanmar naval ships. The group comprised 1,265 men, 152 women, and 26 boys and 7 girls aged 13 to 17, the statement said.</p><p>The statement said the move aimed to address the prolonged detention of foreign nationals, ease overcrowding at immigration facilities, and reduce the government's financial burden.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/07/g-s1-157819/malaysia-deports-1-450-myanmar-nationals-including-children-despite-safety-fears" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/07 20:28</span>
+    </div>
+
+    
+    <p class="title-ja">12年前に消息を絶ったMH370型機の捜索再開、家族らが希望を抱き続ける</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmz9d05ypvzqo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Search for MH370 plane which vanished 12 years ago resumes as families cling to hope</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>マレーシア政府は、長年行方不明だったマレーシア航空MH370型機の捜索が再開されたと発表し、犠牲者の遺族らは航空界最大の謎の一つがついに解決されるとの期待を表明した。</p><p>MH370を見つけようとする多くの試みは失敗に終わりました。探査会社オーシャン・インフィニティが主導する現在の捜索は日曜日にインド洋南部で再開された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ボーイング777型機MH370便は、2014年にクアラルンプールから北京への旅行中に239人を乗せて消息を絶ち、航空史上最大規模の捜索を引き起こした。</p><p>遺族らは土曜日、「今回の新たな捜索活動によって、私たち全員が待ち望んでいた答えに近づくことを期待し続けている」と述べた。</p><p>国営ベルナマ通信によると、マレーシア運輸省のジャナ・サンティラン・ムニアヤン事務局長は月曜日、捜索は数段階に分けて行われ、合計で約60日間続くと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The search for the long-missing Malaysia Airlines plane MH370 has resumed, the Malaysian government has said, as families of victims expressed hope that one of aviation's greatest mysteries would finally be solved.</p><p>Numerous attempts to find MH370 have been unsuccessful. The current search, led by exploration firm Ocean Infinity, resumed on Sunday in the southern Indian Ocean.</p><p>Flight MH370, a Boeing 777, was carrying 239 people when it disappeared in 2014 while travelling from Kuala Lumpur to Beijing, sparking the largest search in aviation history.</p><p>"We remain hopeful that this renewed search effort will bring us closer to the answers we have all been waiting for," the families said on Saturday.</p><p>On Monday, Malaysia's transport ministry secretary-general Jana Santhiran Muniayan said the search would take place in several stages, and would last about 60 days in total, according to state news agency Bernama.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmz9d05ypvzqo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/08 06:54</span>
+    </div>
+
+    
+    <p class="title-ja">メキシコで「与党に有利な」選挙規定に数千人が抗議</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/7/thousands-protest-election-rules-that-favour-the-ruling-party-in-mexico?traffic_source=rss" target="_blank" rel="noopener">Thousands protest election rules that ‘favour the ruling party’ in Mexico</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>メキシコで「与党に有利な」選挙規定に数千人が抗議</p><p>メキシコが2027年の中間選挙に向けて向かう中、数千人がメキシコシティやその他の都市の街頭に出て、「現与党」モレナとその同盟者に有利な選挙規則に対する全国的な抗議活動を行った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Thousands protest election rules that ‘favour the ruling party’ in Mexico</p><p>Thousands took to the streets of Mexico City and other cities in a nationwide protest against electoral rules that ‘favour the current ruling party’, Morena, and its allies, as Mexico heads towards midterm elections in 2027.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/7/thousands-protest-election-rules-that-favour-the-ruling-party-in-mexico?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/08 05:59</span>
+    </div>
+
+    
+    <p class="title-ja">ホワイトハウスはトランプ氏のDCプロジェクトに和解金として3億ドルを使用</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cwj05vd72g18o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">White House uses $300m in settlement funds for Trump's DC projects</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ政権は、ドナルド・トランプ氏によるワシントンDCの大規模な「美化」プロジェクトの資金調達に、和解金として3億ドル（2億3,000万ポンド）以上を使用したと当局者が認めた。</p><p>資金源の中にはＴｉｋＴｏｋも含まれており、ＴｉｋＴｏｋは８月、子どものプライバシーを侵害したとされる訴訟の解決に４億ドルを支払うことで合意した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>JDバンス副大統領は月曜、この資金が米国民に「利益をもたらす」ために政権が使われているとみなしていると述べ、この動きを正当化した。しかし、法的倫理の専門家らは、これは異例であり、前例がほとんどないとしている。</p><p>これは、トランプ大統領が米国の首都とその周辺で多くの大規模プロジェクトを推進している中で起こった。</p><p>これらのプロジェクトには、ホワイトハウスの巨大な新宴会場や、バージニア州アーリントン国立墓地近くに計画されている高さ250フィート（76メートル）の「凱旋門」が含まれており、著名な米国企業からの個人寄付も含め、議会の歳出手続きの外で実施されている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Trump administration has used over $300m (Â£230m) in legal settlement payments to help fund Donald Trump's large-scale "beautification" projects in Washington DC, officials have confirmed.</p><p>Among the sources of funds was TikTok, which agreed in August to pay $400m to settle a lawsuit alleging it violated children's privacy.</p><p>Vice-President JD Vance on Monday justified the move, saying the administration saw the money as being used to "benefit" the American people. But legal ethics experts have described it as unusual and largely without precedent.</p><p>It comes as President Trump pursues a number of large-scale projects in and around the US capital.</p><p>These projects, which include a massive new White House ballroom and a planned 250ft (76m) "Triumphal Arch" near Arlington National Cemetery in Virginia, have been undertaken outside the congressional appropriations process, including with private donations from prominent US companies.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cwj05vd72g18o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/08 05:47</span>
+    </div>
+
+    
+    <p class="title-ja">キューバでのスタントの末、フロリダに不時着したカナダ人パイロットを捜索せよ</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/7/search-on-for-canadian-pilot-who-crash-landed-in-florida-after-cuba-stunt?traffic_source=rss" target="_blank" rel="noopener">Search on for Canadian pilot who crash-landed in Florida after Cuba stunt</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パイロット映画、キューバ首都上空に反政府ビラ投下スタント</p><p>米国当局は、フロリダ州に緊急着陸する前に小型飛行機からキューバ上空にビラを投下したカナダ人パイロットを捜索している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>37歳のカナダ人スティーブン・ミルレアさんは金曜日、愛犬のメヒカリを側に連れてキューバ領空で1時間以上過ごした。</p><p>彼らはハバナ東のキューバ海岸線上空を飛行し、その後キューバ独立を求めるビラを国会議事堂周辺に散布する様子をフェイスブックでライブ配信した。</p><p>ミレアさんは米国に戻り、当局はフロリダ州サマーランドキーの滑走路脇に飛行機を不時着させ、その後フロリダキーズを離れ、2日後に近くのエバーグレーズで再び飛行機を墜落させたと発表した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Pilot films anti-government leaflet drop stunt over Cuban capital</p><p>United States authorities are searching for a Canadian pilot who dropped leaflets over Cuba from his small plane before making an emergency landing in the US state of Florida.</p><p>Steven Mylrea, a 37-year-old Canadian national, spent more than an hour in Cuban airspace Friday with his dog Mexicali at his side.</p><p>They streamed live on Facebook, as they flew over Cuba’s coastline east of Havana before dropping leaflets calling for Cuban independence around the country’s Capitol building.</p><p>Mylrea returned to the US , where authorities said he crash-landed ⁠⁠his plane beside a runway on Summerland Key, Florida, before ⁠⁠apparently leaving the Florida Keys and crashing his plane again two days later in the nearby Everglades.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/7/search-on-for-canadian-pilot-who-crash-landed-in-florida-after-cuba-stunt?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/08 05:04</span>
+    </div>
+
+    
+    <p class="title-ja">ニューヨーク地下鉄でシェフの梁潔蔡氏が殺害された事件について私たちが知っていること</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cj5y175vxe9ko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">What we know about New York subway killing of chef Liang Jie Cai</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>警告: この記事には、一部の人にとって不快に感じる可能性のある詳細が含まれています</p><p>ニューヨーク市の地下鉄で男性が暴行を受けて殺害された事件は、ニューヨーク市民だけでなく全米の人々の間で広範な怒りを引き起こした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>11月25日、中国系移民でレストランのシェフ、リャン・ジエ・カイさん（42歳）が仕事から帰宅中、電車内とホームで12歳の少年を含む若者3人に襲われたとされる。</p><p>襲撃後、生命維持装置をつけていた梁さんは、金曜日に負傷がもとで死亡した。</p><p>ブルックリン地方検事局によると、加害者の1人である17歳の少年は月曜日に殺人罪で起訴された。 15歳の少女と12歳の少年（現在13歳）は殺人未遂と暴行などの罪で起訴されている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Warning: This article contains details some people may find distressing</p><p>The brutal beating and killing of a man on the New York City subway has sparked widespread outrage among New Yorkers and people across the country.</p><p>Restaurant chef Liang Jie Cai, a 42-year-old Chinese immigrant, was commuting home from work on 25 November when he was allegedly attacked by three young people, including a 12-year-old boy, on the train and then on the platform.</p><p>Liang, who was on life support after the attack, died from his injuries on Friday.</p><p>One of the assailants, a 17-year-old boy, was charged with murder on Monday, according to the Brooklyn District Attorney's Office. A 15-year-old girl and the 12-year-old boy, who is 13 now, face charges including attempted murder and assault.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cj5y175vxe9ko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/08 02:16</span>
+    </div>
+
+    
+    <p class="title-ja">南アフリカの元サッカー選手、ヨハネスブルグで殺害されているのが発見される</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ckg5r44qr111o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Former South African football star found murdered in Johannesburg</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>元南アフリカ代表サッカー選手タンド・ムゴメニ氏がヨハネスブルグで殺害されているのが発見されたと地元警察が月曜日に発表した。</p><p>警察によると、ムゴメニ容疑者（43）は月曜日午後、市内の路上で刺し傷のある裸の状態で発見され、伝えられるところによると、日曜日の夜に友人を訪ねるため自宅を出たまま戻らなかった数時間後だという。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>地元メディアの報道によると、連絡が取れなくなったため妻が警報を鳴らしたという。</p><p>警察は殺人事件を捜査していることを認めたが、逮捕はされていない。南アフリカは世界で最も殺人率が高い国の一つで、最新の犯罪統計によると1日約60件の殺人が報告されている。</p><p>南アフリカ代表バファナ・バファナの元ミッドフィールダーであるムゴメニは、マメロディ・サンダウンズやビドベスト・ウィッツなどの地元クラブでもプレーした。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Former South Africa international footballer Thando Mngomeni has been found murdered in Johannesburg, local police said on Monday.</p><p>Mngomeni, 43, was found naked with stab wounds along a street in the city on Monday afternoon, police added, hours after he reportedly left his home on Sunday night to visit a friend and failed to return.</p><p>His wife is said to have raised the alarm after being unable to reach him, according to local media reports.</p><p>Police confirmed they were investigating a murder case but no arrests have been made. South Africa has one of the highest murder rates in the world, with about 60 murders reported a day according to the latest crime statistics.</p><p>Mngomeni, a former midfielder for Bafana Bafana, South Africa's national team, also played for local clubs including Mamelodi Sundowns and Bidvest Wits.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ckg5r44qr111o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="other">その他・国際</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/08 07:38</span>
+    </div>
+
+    
+    <p class="title-ja">NASAのローマ宇宙望遠鏡が最初の画像で宇宙を明らかにする</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261207-nasa-roman-space-telescope-universe-images" target="_blank" rel="noopener">NASA’s Roman Space Telescope reveals the universe in first images</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>NASAは月曜日、ナンシー・グレース・ローマン宇宙望遠鏡からの最初の画像を公開し、天の川の中心と近傍および遠方の銀河を明らかにした。 8月に開設されたこの主力天文台は、太陽系外の惑星の探索、暗黒エネルギーと暗黒物質の調査、重力の研究を目的としている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>NASA released the first images from its Nancy Grace Roman Space Telescope on Monday, revealing the centre of the Milky Way and galaxies near and far. Launched in August, the flagship observatory aims to search for planets beyond our solar system, investigate dark energy and dark matter, and study gravity.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261207-nasa-roman-space-telescope-universe-images" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-08";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
