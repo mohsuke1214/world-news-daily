@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月9日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#other">その他・国際 <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/09 06:09</span>
+    </div>
+
+    
+    <p class="title-ja">欧州のエネルギー危機のさなか、フランスが原子力発電に数十億ドルを賭ける理由</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/8/why-france-is-betting-billions-on-nuclear-power-amid-europes-energy-crisis?traffic_source=rss" target="_blank" rel="noopener">Why France is betting billions on nuclear power amid Europe’s energy crisis</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フランスのエマニュエル・マクロン大統領は、さらに8基の原子炉を建設する計画を発表し、計画されている次世代原子炉の総数は14基となるが、これを「60年代や70年代以来我々が行っていないような本当の革命」と表現した。</p><p>火曜日、フランス大統領は、2027年5月の任期満了前に、大統領職の一部であると考えているプロジェクトを完成させ、フランスのエネルギー開発をエリス座における大統領の遺産の基礎として位置づけたいと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>マクロン大統領は州の原子力政策評議会の会合後に共有されたビデオの中で、「過去5年間で、我々は今世紀最大のエネルギープロジェクトを開始することを本質的に決定してきた」と述べた。</p><p>そしてフランスはヨーロッパ諸国に電力を供給しているため、マクロン大統領の核開発計画の成否は国境をはるかに超えた影響をもたらす可能性がある。</p><p>すでに増大する公的債務に直面している国にとって、この拡大は財政的、技術的にかなりの賭けとなる。最初の 6 基の原子炉だけでも 728 億ユーロ (789 億 5,000 万ドル) かかると見込まれており、最初の原子炉は 2038 年に発電を開始する予定です。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>French President Emmanuel Macron announced plans to build eight additional nuclear reactors, bringing the total number of planned next-generation reactors to 14, in what he described as a “real revolution, the likes of which we have not done since the ’60s or ’70s”.</p><p>On Tuesday, the French president said he is seeking to finalise the project he views as a defining part of his presidency before his mandate ends in May 2027, marking France’s energy development as a cornerstone of his legacy in the Elysses.</p><p>“Over the past five years, we have essentially decided to launch the largest energy project of the century,” Macron said in a video shared after a meeting of the state’s Nuclear Policy Council.</p><p>And with France supplying electricity to countries across Europe, the success or failure of Macron’s nuclear ambitions could have consequences far beyond its borders.</p><p>For a country already grappling with mounting public debt, the expansion represents a considerable financial and technological gamble. The first six reactors alone are expected to cost 72.8 billion euros ($78.95bn), with the first due to begin generating electricity in 2038.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/8/why-france-is-betting-billions-on-nuclear-power-amid-europes-energy-crisis?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/09 05:46</span>
+    </div>
+
+    
+    <p class="title-ja">AfDは東ドイツの「古き良き時代」を受け入れる：「まったく皮肉な」極右はソ連のノスタルジーを「捕捉」しようとしている</p>
+    <p class="title-en"><a href="https://www.france24.com/en/tv-shows/spotlight/20261208-afd-embraces-good-old-times-of-gdr-quite-ironic-far-right-seeks-to-capture-soviet-nostalgia" target="_blank" rel="noopener">AfD embraces 'good old times' of GDR: 'Quite ironic' far-right seeks to 'capture' Soviet nostalgia</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドイツのザクセン・アンハルト州の新たに大臣兼大統領に就任したウルリッヒ・ジークムントは、ドイツ統一から数週間後に生まれた。旧東ドイツに住んだことすらない世代にとってAfDの魅力は何で説明されるのでしょうか？ FRANCE 24のフランソワ・ピカールは、ケンブリッジ大学の歴史家でドイツ現代史の准教授であるマーカス・ベイク氏を歓迎することを嬉しく思います。彼は、東ドイツの永遠の記憶と、東ドイツでの生活を雇用、安定、秩序、安全と結びつける人々にアピールするAfDの取り組みについて語ります。 「右翼政党が共産主義政府の記憶を取り戻そうとしているというのは実に皮肉なことだ。」</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Newly sworn-in Minister-President of the German state of Saxony-Anhalt, Ulrich Siegmund, was born weeks after German reunification. What explains the appeal of the AfD among a generation that never even lived in the former GDR? FRANCE 24's François Picard is pleased to welcome Marcus Böick, Historian and Associate Professor in Modern German History at the University of Cambridge. He discusses the enduring memory of the GDR and the AfD's efforts to appeal to those who associate life in East Germany with employment, stability, order and security. “It's quite ironic that a right-wing party is trying to capture the memory of a communist government."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/spotlight/20261208-afd-embraces-good-old-times-of-gdr-quite-ironic-far-right-seeks-to-capture-soviet-nostalgia" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/09 02:18</span>
+    </div>
+
+    
+    <p class="title-ja">エストニア、NATOが2030年までにロシアの脅威をかわす準備ができているかどうか疑問</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ckvg2zlnn99po?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Estonia questions whether Nato ready to fend off Russian threat by 2030</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エストニア国防相は、英国を含むNATO同盟国が2030年までに同領土に対するロシアの攻撃をかわす用意ができているかどうかに疑問を呈した。</p><p>元エストニア国軍トップのマルティン・ヘレム氏は、ウクライナとロシアが２０３０年までに停戦に合意すれば、エストニアと軍事同盟にとって「恐ろしい瞬間」になる可能性があると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ウェス・ストリーティング英国国防長官は、英国軍は2030年までに戦い、戦争に勝つ準備ができていなければならないと述べた。政府は、その頃には国防支出が国民所得（GDP）の3％に増加すると述べている。</p><p>エストニア国防大臣のコメントは、それでは遅すぎるのではないかという疑問を提起している。</p><p>ヘレム氏は、今後数年以内にロシアとウクライナの間で停戦が成立したとしても、「時間がないかもしれない」と述べた。同氏は、ロシアはすでに兵器生産を強化していると述べた。ウクライナ戦争が停止または一時停止すれば、再軍備にさらに時間がかかるだろう。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Estonia's defence minister has questioned whether Nato allies, including the UK, would be ready to fend off a Russian attack on its territory before 2030.</p><p>Martin Herem, a former head of Estonia's armed forces, said that if Ukraine and Russia agreed a ceasefire before 2030, then that could be a potentially "scary moment" for Estonia and the military alliance.</p><p>UK Defence Secretary Wes Streeting has said that Britain's Armed Forces must be ready to fight and win a war by 2030. The government says defence spending will by then have risen to 3% of its national income, or GDP.</p><p>The comments from Estonia's defence minister raise the question as to whether that might be too late.</p><p>Herem said that if there were to be a ceasefire between Russia and Ukraine within the next few years, then "we may not have time". He said Russia was already ramping up its weapons production. Any halt or pause in the war in Ukraine would give it more time to rearm.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ckvg2zlnn99po?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/09 01:18</span>
+    </div>
+
+    
+    <p class="title-ja">セネガル：ロシアは意図的にダカールで政治的危機を引き起こしているのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/senegal-is-russia-intentionally-forging-a-political-crisis-in-dakar/a-80168993?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Senegal: Is Russia intentionally forging a political crisis in Dakar?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>この物語の伝え方は、強い感情を揺さぶる可能性が高い。機密文書によると、フランスはセネガルとの軍事提携に合意したという。これは、2025年7月に旧植民地にあった最後の軍事基地をセネガル軍に引き渡したフランスと同じである。</p><p>影響力のあるロシアの電報チャンネル「ライバー」がどのようにしてこれらの文書を入手したのかは不明である。しかし、彼らの解釈は明らかである。「パリは決してかつての植民地から撤退しているのではなく、費用対効果が大幅に高く、おそらくさらに効率的なモデルに移行しているだけだ」とライバー氏は11月23日の投稿で書いた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>フランスの国際放送RFIが最初に報じた投稿の内容は、フランスが地元住民の意志に反して秘密裏にアフリカでの影響力を強化し続けているというものである。</p><p>フランス軍はRFIに対し、文書が本物であることを確認した。また、そこに記載されている2026年から2028年のデータと活動は変更される可能性があることにも留意しました。しかし、別の匿名情報筋は、公開された文書は「古くて不完全」で「運用上の価値がほとんどない」と報告書に引用している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The way the story is presented is likely to stir strong emotions: According to confidential documents, France has agreed to a military partnership with Senegal . This is the same France that handed over its last military base in its former colony to the Senegalese military in July 2025.</p><p>It is unknown how the influential Russian Telegram channel Rybar obtained these documents. However, their interpretation is clear: "Paris is by no means withdrawing from its former colonies, but is merely shifting to a model that is significantly more cost-effective and possibly even more efficient," Rybar wrote in a November 23 post .</p><p>The narrative of the posts — which were first reported by the French international broadcaster RFI — is that France continues to consolidate its influence in Africa in secret and against the will of the local population.</p><p>The French military confirmed to RFI that the documents are authentic. It also noted that the data and activities listed in them for the years 2026 through 2028 are subject to change. However, another anonymous source is quoted in the report as saying that the published documents are "old and incomplete" and of "little operational value."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/senegal-is-russia-intentionally-forging-a-political-crisis-in-dakar/a-80168993?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/09 06:27</span>
+    </div>
+
+    
+    <p class="title-ja">シリア、アサド政権崩壊から2年を祝う</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/08/nx-s1-6054883/syria-celebrates-two-years-after-assads-fall" target="_blank" rel="noopener">Syria celebrates two years after Assad's fall</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アサド政権崩壊から2年が経過し、シリア国民はこの記念日を祝賀と反省で祝っている。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Two years after Assad's fall, Syrians mark the anniversary with celebrations and reflection.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/08/nx-s1-6054883/syria-celebrates-two-years-after-assads-fall" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/09 05:32</span>
+    </div>
+
+    
+    <p class="title-ja">カタールはイランのLNG船攻撃後も仲裁できるのか？</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/8/can-qatar-still-mediate-after-irans-attack-on-its-lng-carrier?traffic_source=rss" target="_blank" rel="noopener">Can Qatar still mediate after Iran’s attack on its LNG carrier?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カタールはイランのLNG船攻撃後も仲裁できるのか？</p><p>カタールのLNG船ウム・スラルに対するイランの攻撃を受けて、カタール大学のアブドゥラ・バンダル・アルオタイビ氏は、ホルムズ海峡でのこのような攻撃がいかに外交を損ない、ワシントンとイラン両国の強硬派を勇気づけているかについて説明する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Can Qatar still mediate after Iran’s attack on its LNG carrier?</p><p>Following Iran’s attack on Qatar’s LNG carrier Umm Slal, Qatar University’s Abdulla Bandar Al-Otaibi explains how such attacks in the Strait of Hormuz are undermining diplomacy and emboldening hardliners in both Washington and Tehran.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/8/can-qatar-still-mediate-after-irans-attack-on-its-lng-carrier?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/09 03:17</span>
+    </div>
+
+    
+    <p class="title-ja">ヒズボラが「権力構造全体の再交渉」を求める中、政府は武器訴訟を最高裁判所に付託</p>
+    <p class="title-en"><a href="https://www.france24.com/en/govt-refers-weapons-case-to-top-court-as-hezbollah-seeks-renegotiation-of-entire-power-structure" target="_blank" rel="noopener">Govt refers weapons case to top court as Hezbollah seeks ‘renegotiation of entire power structure’</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ジーニー・ゴデュラは、ベイルート・アメリカン大学イサム・ファレス公共政策国際問題研究所（IFI）所長のジョセフ・バハウト氏を歓迎することを嬉しく思います。 「私たちは現在、ヒズボラの武装解除に関する議論をはるかに超えていると思います」とバハウト氏は警告する。彼は、ヒズボラメンバー容疑者が関与した武器密輸事件を司法評議会に付託するという政府の決定を受けてレバノンで起きた最近の緊張について論じた。同氏は、2025年8月と2026年3月にレバノン政府が下した決定を再検討し、なぜヒズボラが現在その決定を撤回するだけでなく「国の権力構造全体の再交渉」を求めているのかを説明する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Genie Godula is pleased to welcome Joseph Bahout, Director of the Issam Fares Institute for Public Policy & International Affairs (IFI) at the American University of Beirut. “I think we are now way beyond the discussion of the disarmament of Hezbollah," warns Bahout. He discusses the latest tensions in Lebanon following the government's decision to refer a weapons-smuggling case involving alleged Hezbollah members to the Judicial Council. He revisits the decisions taken by the Lebanese government in August 2025 and March 2026, and explains why Hezbollah is now seeking not only their reversal but also “a renegotiation of the entire power structure in the country."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/govt-refers-weapons-case-to-top-court-as-hezbollah-seeks-renegotiation-of-entire-power-structure" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/09 01:20</span>
+    </div>
+
+    
+    <p class="title-ja">ベイルートでのヒズボラの混乱した抗議活動：レバノン内戦の再来？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/chaotic-hezbollah-protests-in-beirut-another-lebanese-civil-war/a-80170157?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Chaotic Hezbollah protests in Beirut: Another Lebanese civil war?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ベイルートから暴力的な抗議活動に関するニュースが流れているにもかかわらず、レバノンの首都では今のところ事態はほぼ正常だ、と住民らは言う。タイヤが燃えて道路が封鎖されたり、治安部隊に向けて花火が発射されたり、115人以上の兵士が負傷したとの報告が写真やビデオに掲載されているが、状況は依然としていかなる種類の「内戦」にも程遠い、と彼らは報告している。</p><p>レバノンの政治・武装組織ヒズボラの支持者らはここ１週間以上、ベイルートと市南部の路上で抗議活動を続けている。しかし、地元住民によると、抗議活動は波状になっているという。道路が封鎖されると、レバノン軍（LAF）を含むレバノン治安部隊が突入して道路を開放し、状況は正常に戻る。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ベイルートの空港に向かう道路は注目されており、何度も通行止めになっているが、地元紙ロリアン・トゥデイが今週報じたところによると、乗客は道路が空くまで30分待ったり、脇道に入ることができたりした。</p><p>それでも、抗議活動によって引き起こされた混乱とそれに伴う不安が、一般のレバノン人にとって状況をさらに困難にしているのは確かだ。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Despite the news coming out of Beirut about violent protests , so far things are mostly normal in the Lebanese capital, inhabitants say. Although there are pictures and videos showing roads blocked by burning tires, fireworks being shot at security forces and reports of over 115 soldiers injured, the situation is still far from any kind of "civil war," they report.</p><p>For over a week now , supporters of the Lebanese political and militant group Hezbollah have been protesting on the streets of Beirut as well as south of the city. But the protests go in waves, locals say. A road is blocked, then Lebanese security forces, including the Lebanese military, or LAF, come in and open it up, and the situation returns to normal.</p><p>The road to Beirut's airport has been a focus and has been blocked several times but, as local newspaper L'Orient Today reported this week, passengers waited half an hour for the road to be cleared or were able to take side roads.</p><p>Still the chaos caused by the protests and the resulting anxiety is certainly making things more difficult for ordinary Lebanese.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/chaotic-hezbollah-protests-in-beirut-another-lebanese-civil-war/a-80170157?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/09 03:58</span>
+    </div>
+
+    
+    <p class="title-ja">数十億ドル相当のNvidiaチップを中国に流用した疑いでメガスピードと関係のある幹部が起訴される</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm3wg2131z7yo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Executive linked to Megaspeed charged with diverting Nvidia chips worth billions to China</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>新たな法的提出書類によると、NVIDIAのコンピュータチップは、シンガポールの企業メガスピードに勤める幹部によって中国に違法に送られていた。</p><p>米国司法省は火曜日、中国のハイテク企業幹部が米国の輸出規制に違反してエヌビディアのチップの一部を搭載したコンピュータサーバーを国内に持ち込む工作をしていたと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>Megaspeed は、Nvidia の CEO、Jensen Huang を巡る現在進行中のスキャンダルの中心となっている企業である。同氏は、中国の情報機関の要員であると疑われる Megaspeed 幹部と関係を持っていた。</p><p>Nvidiaの広報担当者は「われわれはこの問題への取り組みを支援するため、米国政府および法執行機関と協力している」と述べた。</p><p>火曜日に公開された起訴状の中で、米国の代理人弁護士は、中国人のShuwei "Sam" Shaoが他の2人の男と協力してNVIDIAのチップを中国に転用することに成功したと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Nvidia computer chips were illegally sent on to China by an executive working for the Singaporean firm Megaspeed, according to a new legal filing.</p><p>The US Department of Justice on Tuesday said a tech executive from China worked to get computer servers containing some of Nvidia's chips into the country in violation of US export restrictions.</p><p>Megaspeed is the firm at the heart of the ongoing scandal surrounding Nvidia's chief executive, Jensen Huang, who had an affair with a Megaspeed executive suspected of being a Chinese intelligence asset.</p><p>An Nvidia spokesperson said: "We are cooperating with the US government and law enforcement to aid its work on this matter."</p><p>In an indictment made public on Tuesday, attorneys representing the US said a Chinese national, Shuwei "Sam" Shao, worked alongside two other men to successfully divert Nvidia chips into China.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm3wg2131z7yo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/08 22:59</span>
+    </div>
+
+    
+    <p class="title-ja">アジアのスターらが追悼の意を表し、中国料理シェフの米国死で中国国内で怒りが爆発</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/08/g-s1-158058/chinese-chefs-us-death-sparks-outrage-in-china-as-asian-stars-pay-tribute" target="_blank" rel="noopener">Chinese chef's U.S. death sparks outrage in China as Asian stars pay tribute</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月7日月曜日、ニューヨーク市ブルックリン区での梁潔才さん襲撃事件に関する公聴会の前、家庭裁判所前でプラカードを掲げる男性。セス・ウェニグ/AP キャプションを隠す</p><p>北京 - ニューヨーク市の地下鉄駅で中国人シェフが死亡した事件は、火曜日、俳優のミシェル・ヨーやポップスターのジャクソン・ワンを含むアジアの著名人が同情と怒りを呼び起こし、中国のソーシャルメディア上で人種差別に関する新たな議論を巻き起こした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>移民シェフの梁潔蔡（リャン・ジエ・カイ）氏が金曜日、地下鉄のホームで襲われた際の負傷がもとで死亡した。 17歳の少年が殺人罪で起訴され、成人として裁判を受けることになる。この殺害で告発された2人目の若者は月曜日、自らの行為に対して刑事責任を負うには若すぎる子供たちのための法廷に出廷した。</p><p>火曜日の夕方までに、ソーシャルメディアプラットフォームWeiboで最も検索されたトピックのトップ10のうち3つが梁氏に関するものだった。襲撃犯の年齢を言い訳にするべきではないとし、幼稚ないたずらではなく殺人だと主張する人もいた。米国の人種差別や安全保障問題について懸念を表明する人もいた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A man holds a sign in front of family court before a hearing related to the attack on Liang Jie Cai in the Brooklyn borough of New York, Monday, Dec. 7, 2026. Seth Wenig/AP hide caption</p><p>BEIJING — The death of a Chinese chef in a New York City subway station sparked sympathy, anger, and renewed discussions about racial discrimination on Chinese social media as Asian celebrities including actor Michelle Yeoh and pop star Jackson Wang paid tribute to him on Tuesday.</p><p>The immigrant chef, Liang Jie Cai, died Friday from injuries suffered when he was attacked on a subway platform. A 17-year-old was indicted on a murder charge and will face trial as an adult. A second youth accused in the killing appeared Monday in a court for children who are too young to be held criminally responsible for their actions.</p><p>By Tuesday evening, three of the top 10 most-searched topics on the Weibo social media platform were about Liang. Some said the age of the attackers should not be an excuse, insisting it was not a childish prank but a murder. Others raised concerns about racial discrimination and security problems in the U.S.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/08/g-s1-158058/chinese-chefs-us-death-sparks-outrage-in-china-as-asian-stars-pay-tribute" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/08 21:49</span>
+    </div>
+
+    
+    <p class="title-ja">パキスタン、鉱山プロジェクトへのテロ攻撃後、アフガニスタンの現場を攻撃</p>
+    <p class="title-en"><a href="https://www.dw.com/en/pakistan-attacks-afghan-site-after-terror-attack-on-mine-project/a-80166675?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Pakistan attacks Afghan site after terror attack on mine project</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パキスタンは火曜日、アフガニスタン南西部ニムロズ州を夜間空爆し、同南西部バロチスターン州のレコ・ディク鉱山プロジェクトに対する土曜日の致命的な攻撃に関連するとされる施設を攻撃したと発表した。</p><p>イスラマバードはこの空爆で36人以上の武装勢力が死亡したと主張したが、アフガニスタン当局は、攻撃が警備拠点を襲い、部隊の隊員3人が死亡したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>パキスタン政府は、武装勢力がアフガニスタン領土からパキスタン国内の施設への攻撃を許可しているとして、アフガニスタンのタリバン支配者をしばしば非難している。</p><p>パキスタンの攻撃は、パキスタンがアフガニスタン領土に対して再び致命的な空爆を行っている武力紛争に隣国両国が依然として巻き込まれている中で行われた。</p><p>パキスタンのアッタウラ・タラール情報大臣は、この攻撃で死亡した人々は全員、パキスタン人５人、南アフリカ人２人、オーストラリア人１人が人質を取られて殺害されたレコ・ディク攻撃に関係した「テロリスト」であると述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Pakistan said on Tuesday that it carried out airstrikes in Afghanistan's southwestern Nimroz province overnight, hitting a compound allegedly linked to Saturday's deadly attack on the Reko Diq mining project in its southwestern Balochistan province.</p><p>While Islamabad claimed more than 36 militants had been killed in the strikes, Afghan authorities said the attack had struck a security post, killing three members of their forces.</p><p>The Pakistani government often accuses Afghanistan's Taliban rulers of permitting militants to launch attacks from Afghan territory on sites inside Pakistan.</p><p>The Pakistani attack comes as the two neighbors remain embroiled in an armed conflict that has seen Pakistan carry out other deadly airstrikes on Afghan territory.</p><p>Pakistan's information minister, Attaullah Tarar, said the people killed in the strike were all "terrorists" linked to the Reko Diq attack , in which five Pakistanis, two South Africans and an Australian were killed after being taken hostage.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/pakistan-attacks-afghan-site-after-terror-attack-on-mine-project/a-80166675?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/08 13:19</span>
+    </div>
+
+    
+    <p class="title-ja">北朝鮮国民、軍艦への寄付にはアプリを使うよう指示</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c9gkl0ekemjko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">North Koreans told to use app to donate for warships</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>北朝鮮国営放送の朝鮮中央テレビ（KCTV）が放映した映像によると、北朝鮮は国民に携帯電話のアプリを通じて軍艦基金への寄付を求めているという。</p><p>報告書によると、国民はアプリを通じて国防、教育、その他の分野に寄付することもできるという。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>北朝鮮は1974年に公式には税制を廃止したが、実際には政府は国民に募金寄付を課している。</p><p>海外で働く北朝鮮労働者は給与の最大90％を政府に寄付することが義務付けられている一方、国内居住者も年に数回、国営のさまざまな農業や建設プロジェクトに徴兵される。</p><p>KCTVの映像には、軍艦への寄付、国防、教育、鉄道、保育、農村建設、スポーツなどのさまざまな基金が表示された携帯電話の画面を見ている少女の姿が映っている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>North Korea wants its citizens to donate via a mobile phone app to a warship fund, according to footage aired on North Korean state broadcaster Korean Central Television (KCTV).</p><p>According to the report, citizens can also donate to national defence, education and other categories via the app.</p><p>North Korea officially abolished its tax system in 1974, but in practice, the government imposes fundraising contributions on its citizens.</p><p>North Korean labourers who work abroad are required to donate up to 90% of their salaries to the government, while residents inside the country are also drafted several times a year to various state farming or construction projects.</p><p>The KCTV footage shows a girl looking at a mobile phone screen that displays different funds for warship contribution, national defence, education, railway, childcare, rural construction and sports.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c9gkl0ekemjko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/09 05:35</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領は中間選挙がすでに行われたことを忘れているようだ</p>
+    <p class="title-en"><a href="https://www.france24.com/en/tv-shows/truth-or-fake/20261208-trump-appears-to-forget-midterm-elections-have-already-happened" target="_blank" rel="noopener">Trump appears to forget midterm elections have already happened</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>80歳のドナルド・トランプ氏が、米国の中間選挙がすでに行われたことを忘れているように見えたことから、認知機能の健康状態について新たな憶測が広がっている。インターネットユーザーの中には、このバイラルクリップがAIによって生成されたのではないかと疑問を抱く人もいた。しかし、このビデオは本物であり、トランプ大統領は同じ演説の初めに共和党の敗北を認めたように見えた。ヴェディカ・バールが『真実か偽物か』で説明しているように、これが失言だったのか、2つの選挙の間の混乱なのか、それとも実際の記憶違いなのかは不明だ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>80-year-old Donald Trump sparked renewed speculation about his cognitive health after appearing to forget that the US midterm elections had already happened. Some internet users even questioned whether the viral clip was AI-generated. But the video is real, and Trump appeared to acknowledge the Republican defeat earlier in the very same speech. Whether this was a slip of the tongue, confusion between two elections or an actual memory lapse is unclear, as Vedika Bahl explains in Truth or Fake.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/truth-or-fake/20261208-trump-appears-to-forget-midterm-elections-have-already-happened" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/09 05:33</span>
+    </div>
+
+    
+    <p class="title-ja">カーニー氏、シーク教徒とカナダ人の懸念の中、モディ首相のトロント集会への出席を沈黙</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/economy/2026/12/8/carney-silent-on-attending-modis-toronto-rally-amid-sikh-canadian-concerns?traffic_source=rss" target="_blank" rel="noopener">Carney silent on attending Modi’s Toronto rally amid Sikh-Canadian concerns</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カナダのシーク教徒コミュニティからの懸念の中、カナダのマーク・カーニー首相は、金曜日にトロントを訪れるインドのナレンドラ・モディ首相の集会に出席するか否かを肯定も否定もしていない。</p><p>関係筋２人が月曜日、ロイター通信に対し、首相は数万人が集まると予想されるトロントのロジャーズ・センターでの集会に出席する可能性が高いと語った。カーニー氏の事務所はカーニー氏の出席を認めておらず、イベント日程の詳細は後日共有すると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>カーニー氏は月曜日、モディ氏と同じステージに立つことをどのように正当化するのか記者団に２度質問され、インド首相の訪問を楽しみにしていると述べた。</p><p>「その訪問の正確な計画はまだ決定中である」と彼は言った。モディ首相は土曜日にオタワでカーニー首相と会談し、カナダとインドの自由貿易協定をまとめる予定だ。</p><p>モディ首相のカナダ訪問は2015年以来初めてで、カナダ本土でのシーク教徒とカナダの分離主義者の指導者の殺害にインドが関与した疑いを巡り、両国が互いのトップ外交官を追放してから2年後に行われた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Canadian Prime Minister Mark Carney has not confirmed or denied whether he will attend a rally for Indian Prime Minister Narendra Modi, who is coming to Toronto on Friday, amid concerns from Canada’s Sikh community.</p><p>Two sources told the news agency Reuters on Monday that the prime minister was likely to attend the rally at Toronto’s Rogers Centre, which is expected to draw tens of thousands of people. Carney’s office has not confirmed he will attend and said it would share details of the event’s itinerary later.</p><p>Pressed twice by reporters on Monday on how he would justify sharing a stage with Modi, Carney said he looked forward to the Indian prime minister’s visit.</p><p>“The exact logistics of that visit are still being determined,” he said. Modi is expected to meet Carney on Saturday in Ottawa to finalise a free trade agreement between Canada and India.</p><p>The trip, Modi’s first visit to Canada since 2015, comes two years after the countries expelled each other’s top diplomats over allegations that India was involved in the killing of a Sikh-Canadian separatist leader on Canadian soil.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/economy/2026/12/8/carney-silent-on-attending-modis-toronto-rally-amid-sikh-canadian-concerns?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/09 04:31</span>
+    </div>
+
+    
+    <p class="title-ja">アレクサンドリア・オカシオコルテス氏、2028年上院選に立候補へ</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c6rmgpnrznwmo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Alexandria Ocasio-Cortez to run for Senate in 2028</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>民主党のアレクサンドリア・オカシオコルテス下院議員は、2028年にニューヨーク州の上院議員選挙に立候補すると発表した。</p><p>彼女は先週末、40年以上議員を務めて任期満了で引退すると発表した上院少数党院内総務チャック・シューマー氏の後任を目指している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>火曜日にXに投稿されたビデオの中でオカシオコルテス氏は、シューマー氏の引退を受けて「多くのニューヨーカーが次は何をするのかと尋ねるようになった」と語った。</p><p>アメリカ民主社会主義者の一員であるオカシオコルテスは、党の進歩運動のリーダーとして浮上した。</p><p>彼女は2028年の大統領候補になる可能性があるとみられていたが、上院選に立候補するという彼女の決断は、これを見送ることを意味する。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Democratic Representative Alexandria Ocasio-Cortez has announced she will run for a Senate seat in New York in 2028.</p><p>She is seeking to replace Senate Minority Leader Chuck Schumer, who announced over the weekend that he would retire at the end of his term after over 40 years in Congress.</p><p>In a video posted on X on Tuesday, Ocasio-Cortez said Schumer's retirement has "led many New Yorkers to ask me what's next".</p><p>A member of the Democratic Socialists of America, Ocasio-Cortez has emerged as a leader in the party's progressive movement.</p><p>She had been viewed as a potential presidential contender in 2028 but her decision to run for Senate means she will forgo this.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6rmgpnrznwmo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/08 20:57</span>
+    </div>
+
+    
+    <p class="title-ja">SCOTUS は有権者登録事件を検討している。そして、トランプ氏はアーチのためにTikTok決済を利用する</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/08/g-s1-158048/up-first-newsltter-tiktok-trump-arch-scotus-nvra-kennedy-center-honors" target="_blank" rel="noopener">SCOTUS  weighs voter registration case. And, Trump to use TikTok settlement for arch</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ政権は、子どものプライバシー侵害をめぐるTikTokの和解金から3億ドルを、物議を醸しているワシントンDCのアーチの資金に充てる計画を確認した。民主党、法律専門家、政府監視機関を含む批評家らは、連邦支出を管理する権限を持っているのは議会だけであるため、この措置は違法であると主張している。政権は自らの行為が合法であり納税者に利益をもたらすものであると擁護している。民主党は、1月に過半数を獲得した際に、トランプ大統領の建設政策に異議を唱え、資金調達を阻止する準備を進めている。現在、議会が許可していないこともあり、アーチは2人の連邦判事によって法廷で縛り付けられている。</p><p>米国最高裁判所は本日、各州が有権者登録と有権者名簿の維持に新たな制限を課す権限を与える可能性がある極めて重要な訴訟を審理している。この訴訟は、アリゾナ州の 2 つの投票法の規定に焦点を当てています。1 つは連邦選挙の有権者登録に米国市民権の文書証明を要求し、もう 1 つは投票日近くの登録リストの大量削除を許可します。投票権擁護者らはこれらの規定に異議を唱え、下級裁判所は全国有権者登録法に違反するという判決を下した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Trump administration confirmed plans to allocate $300 million from its TikTok settlement over children's privacy violations to fund its controversial D.C. arch. Critics, including Democrats, legal experts and government watchdogs, argue this move is unlawful because only Congress has authority to control federal spending. The administration is defending its actions as legal and beneficial to taxpayers. Democrats are gearing up to challenge Trump's construction agenda and block funding when they take the majority in January. Currently, the arch is tied up in court by two federal judges in part because Congress hasn't authorized it.</p><p>The U.S. Supreme Court is hearing a pivotal case today that could empower states to impose new restrictions on voter registration and maintenance of voter rolls. The case centers on two Arizona voting law provisions : One requires documentary proof of U.S. citizenship for voter registration in federal elections and the other permits mass purges of registration lists close to Election Day. Voting rights advocates have challenged these provisions, leading lower courts to rule that they violate the National Voter Registration Act.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/08/g-s1-158048/up-first-newsltter-tiktok-trump-arch-scotus-nvra-kennedy-center-honors" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="other">その他・国際</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/09 04:15</span>
+    </div>
+
+    
+    <p class="title-ja">バットマンとデアデビルの漫画原作者フランク・ミラー氏が69歳で死去</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/crgj3p5z121eo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Batman and Daredevil comic book author Frank Miller dies at 69</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>『バットマン』シリーズや『デアデビル』シリーズのストーリーを執筆し、高く評価された漫画家、コミック作家のフランク・ミラー氏が69歳で死去した。</p><p>『シン・シティ』や『300』などの作品で知られるミラー氏は、心臓や血管に影響を及ぼす疾患であるアテローム性動脈硬化性心血管疾患で亡くなったと遺族が声明で発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「私の弟は、夢がどのように達成されるのかを教えてくれました」と弟のスティーブ・ミラーは書いている。</p><p>ソーシャルメディア上では賛辞が殺到しており、あるコミック作家仲間は彼を「時代の最も特異でダイナミックで影響力のあるクリエイター」と評している。</p><p>1980 年代のコミック『ダークナイト リターンズ』がバットマンをどのように変えたか</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Frank Miller, the acclaimed cartoonist and comic book writer who wrote stories for the Batman and Daredevil series, has died at the age of 69.</p><p>Miller, best known for his works including Sin City and 300, died from atherosclerotic cardiovascular disease, a condition affecting the heart and blood vessels, his family said in a statement.</p><p>"My little brother showed me how dreams are accomplished," his brother, Steve Miller, wrote.</p><p>Tributes have poured in across social media, with one fellow comic book writer describing him as "the most singular, dynamic and influential creator of an era".</p><p>How 1980s comic The Dark Knight Returns transformed Batman</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/crgj3p5z121eo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/09 04:06</span>
+    </div>
+
+    
+    <p class="title-ja">米国の監視機関はAI企業と協力して外国の攻撃者に対して協力することを約束</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/8/us-surveillance-agency-pledges-to-work-with-ai-firms-against-foreign-actors?traffic_source=rss" target="_blank" rel="noopener">US surveillance agency pledges to work with AI firms against foreign actors</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国家安全保障局（NSA）は、人工知能（AI）企業を「積極的に標的にしている」と主張する敵対的な外国勢力と戦うため、人工知能（AI）企業と協力していると述べた。</p><p>火曜日に共有された声明の中で、監視機関はAI分野で「技術の進歩を遅らせている」という報告を却下した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>むしろ、AI企業と協力して攻撃から守ることが目的だという。</p><p>NSAは「これらの企業はこの時代で最も重要な技術を構築している」と述べた。</p><p>このような協力により、「米国企業が構築しているテクノロジーの安全性が確保され、自信を持って全速力で開発できるようになる」と付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The United States National Security Agency (NSA) has said that it is cooperating with artificial intelligence (AI) companies to combat hostile foreign actors that it says are “actively targeting” such firms.</p><p>In a statement shared on Tuesday, the surveillance agency dismissed reports that it was “slowing down advances in technology” in the AI sector.</p><p>Rather, it said, the aim would be to collaborate with AI firms to protect them from attacks.</p><p>“These companies are building the most consequential technology of this era,” the NSA said.</p><p>Such collaboration “ensures that the technology American companies are building stays secure and can be developed at full speed with confidence”, it added.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/8/us-surveillance-agency-pledges-to-work-with-ai-firms-against-foreign-actors?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-09";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
