@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月11日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/11 08:06</span>
+    </div>
+
+    
+    <p class="title-ja">リナード氏、フランス大統領選で「過激派への解毒剤」として自らを任命</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261210-lisnard-casts-himself-as-antidote-to-extremes-in-french-presidential-race" target="_blank" rel="noopener">Lisnard casts himself as ‘antidote to extremes’ in French presidential race</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フランス大統領候補のデービッド・リナール氏は木曜日、自身の経済政策と移民政策を概説し、極右のライバルであるマリーヌ・ルペン氏とは距離を置きながら、最近帰化した二重国籍者から度重なる犯罪行為を理由に国籍を剥奪することを約束した。 2つの新しい世論調査では、同氏は極左候補ジャンリュック・メランション氏に迫っている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>French presidential hopeful David Lisnard outlined his economic and immigration policies on Thursday, pledging to strip recently naturalised dual nationals of their citizenship for repeated offences while distancing himself from far-right rival Marine Le Pen. Two new polls put him close to hard-left candidate Jean-Luc Mélenchon.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261210-lisnard-casts-himself-as-antidote-to-extremes-in-french-presidential-race" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/11 06:05</span>
+    </div>
+
+    
+    <p class="title-ja">ダイアナ妃の580万ドルの「リベンジドレス」の購入者が明らかに</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c3x29kng1j7vo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Buyer of Princess Diana's $5.8m 'revenge dress' revealed</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>チリのサンティアゴにあるMuseo de la Moda（ファッション博物館）が、30年前にダイアナ妃が着用した「リベンジドレス」の購入者であることが明らかになった。</p><p>同博物館は、ニューヨークのサザビーズで水曜日に開催されたオークションで580万ドル（450万ポンド）で落札した。サザビーズが「バイヤーズ・プレミアム」として知られる手数料を追加したため、最終的な費用は720万ドルに上昇した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>モーダ博物館の創設者ホルヘ・ヤルール氏は、「ファッション史のこのような並外れた作品の管理者になれるのは大きな光栄だ」と語った。</p><p>「このドレスは私たちの文化史の中で独特の位置を占めており、私たちはそれを将来の世代に保存することに貢献できることを嬉しく思います」とヤルールさんは語った。</p><p>同氏は、今後パリでドレスが展示されることについて「特に興奮している」と付け加え、それは訪問者に「ダイアナ妃の素晴らしい功績を祝う」機会を与えることになるからだと付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Museo de la Moda (Fashion Museum) in Santiago, Chile, has been revealed as the buyer of the "revenge dress" worn by Diana, Princess of Wales, three decades ago.</p><p>The museum made the winning bid of $5.8m (Â£4.5m) in Wednesday's auction at Sotheby's in New York. The final cost rose to $7.2m after Sotheby's added a fee known as the "buyer's premium".</p><p>Museo de la Moda Founder Jorge Yarur said it was a "great privilege to become the custodian of such an extraordinary piece of fashion history".</p><p>"The dress holds a unique place in our cultural history, and we are delighted to play a part in preserving it for future generations," Yarur said.</p><p>He added that he was "particularly excited" about the dress's upcoming display in Paris because it would give visitors the opportunity to "celebrate Princess Diana's remarkable legacy".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c3x29kng1j7vo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/10 22:18</span>
+    </div>
+
+    
+    <p class="title-ja">プーチン大統領、年末記者会見でウクライナと核兵器におけるロシアの立場を自慢</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/10/g-s1-158613/russia-putin-end-of-year-news-conference" target="_blank" rel="noopener">Putin boasts about Russia's position in Ukraine, nuclear arsenal in year-end news conference</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月10日木曜日、モスクワのゴスティニ・ドヴォルで行われた年末記者会見とコールインショーで話すロシアのウラジーミル・プーチン大統領（中央）。ヴャチェスラフ・プロコフィエフ/プール・スプートニク・クレムリン、AP経由 キャプションを隠す</p><p>モスクワ - ウラジーミル・プーチン大統領は木曜日の全国テレビで放映された記者会見で、ロシアはNATOよりもはるかに多くの戦場用核兵器を保有していると自慢し、5年近く続く内戦がロシア経済への打撃を増大させているにもかかわらず、ロシア軍がウクライナで利益を上げていると主張した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>四半世紀以上国を率いてきた74歳のプーチン大統領は、毎年恒例の年末行事を利用して力強さをアピールし、西側諸国に対する鋭い批判と社会給付の増額の約束を織り交ぜて国内および世界情勢についての見解を表明している。</p><p>ジャーナリストからの質問を特集することに加えて、この高度に調整されたプログラムは、全国の一般ロシア人に、日常の懸念や問題について電話、ビデオ、または電子メールで彼に質問する機会も提供します。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian President Vladimir Putin, center, speaks during his annual year-end news conference and call-in show at Gostiny Dvor, in Moscow, on Thursday, Dec. 10, 2026. Vyacheslav Prokofyev/Pool Sputnik Kremlin via AP hide caption</p><p>MOSCOW — President Vladimir Putin boasted at a nationally televised news conference Thursday that Russia has far more battlefield nuclear weapons than NATO and claimed his forces are making gains in Ukraine, even as the nearly five-year conflict takes an increasing toll on the Russian economy.</p><p>The 74-year-old Putin, who has led the country for more than a quarter-century, uses the annual year-end event to project strength and air his views on domestic and global affairs, mixing sharp criticism of the West with promises of more social payments.</p><p>In addition to featuring questions from journalists, the highly orchestrated program also offers ordinary Russians across the country the opportunity to ask him questions by phone, video or email about their everyday concerns or problems.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/10/g-s1-158613/russia-putin-end-of-year-news-conference" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/10 18:40</span>
+    </div>
+
+    
+    <p class="title-ja">EUがデジタルユーロに関する重要な合意に達する</p>
+    <p class="title-en"><a href="https://www.dw.com/en/eu-reaches-key-agreement-on-digital-euro/a-80187046?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">EU reaches key agreement on digital euro</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>欧州議会と欧州理事会は木曜日、デジタル版共通通貨ユーロの法的枠組みに合意し、欧州中央銀行（ECB）が新たな決済形式を開始する道を開いた。</p><p>この動きは、欧州がVisaやMasterCard、Apple PayやGoogle Payなどの有力な米国の決済システムへの依存を縮小しようとしている中で行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>欧州連合加盟国と欧州議会は、2026年末までの合意を急ぐ中、数時間の協議を経て協定を締結した。</p><p>ECBはデジタルユーロが2029年に使用可能になることを望んでいるが、通貨の発行については別途決定を下す必要がある。</p><p>それがどのように機能するかをテストするためのパイロット演習は、2027 年に予定されています。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The European Parliament and Council on Thursday agreed on the legal framework of the digital version of euro common currency, paving the path for the European Central Bank (ECB) to launch the new form of payment.</p><p>The development comes as Europe looks to scale back its reliance on dominant US payment systems like Visa and MasterCard as well as Apple Pay and Google Pay.</p><p>European Union member states and the European Parliament struck the accord deal following several hours of discussions as the bloc hurried to reach a deal before the end of 2026.</p><p>The ECB wants the digital euro to be available for use in 2029 but must still make a separate decision on the currency's issuance.</p><p>A pilot exercise to test how it would work is ​expected in 2027.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/eu-reaches-key-agreement-on-digital-euro/a-80187046?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/11 11:23</span>
+    </div>
+
+    
+    <p class="title-ja">サルマン・ルシュディ襲撃犯、ヒズボラ支援でさらに10年の懲役刑</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/11/salman-rushdi-attacker-gets-10-more-years-for-aiding-hezbollah?traffic_source=rss" target="_blank" rel="noopener">Salman Rushdi attacker gets 10 more years for aiding Hezbollah</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>作家サルマン・ラシュディ氏の殺人未遂と暴行で有罪判決を受けたハディ・マタール氏に、さらに懲役10年の判決が言い渡された。</p><p>米国がテロ組織に指定しているレバノンのヒズボラを支援したとして陪審が7月に有罪判決を下したことを受け、リチャード・アーカラ連邦地方判事は木曜日、追加の判決を下した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「この被告は、ヒズボラが支持したファトワを促進するために残忍な暴力行為を実行しようとする前に、何年にもわたってテロ大義を支持し促進してきた」と米国検事のマイケル・ディジャコモは声明で述べた。</p><p>レバノン系アメリカ人でニュージャージー州フェアビュー在住のマタールは、2022年にラシュディへの暴行罪ですでに懲役25年の刑で服役している。ニューヨーク西部地区連邦検事局の報道官、バーバラ・バーンズ氏によると、州の任期が終わったらさらに連邦刑務所で10年間服役する予定だという。</p><p>マタル氏の弁護士ナサニエル・バロン氏はロイター通信からの要請に対し、現時点でコメントは得られていない。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hadi Matar, who was found guilty of the attempted murder and assault of author Salman Rushdie, has been sentenced to an additional 10 years in prison.</p><p>Federal US District Judge Richard Arcara issued the additional sentence on Thursday after a jury convicted him in July of aiding Lebanon’s Hezbollah, which is designated by the United States as a terrorist organisation.</p><p>“This defendant spent years embracing and promoting a terrorist cause before attempting to carry out a brutal act of violence in furtherance of a fatwa endorsed by Hizballah,” US Attorney Michael DiGiacomo said in a statement.</p><p>Matar, who is Lebanese-American and a resident of Fairview, New Jersey, is already serving a 25-year prison term for his assault on Rushdie in 2022. He will serve the additional 10 years in federal prison after his state term, according to Barbara Burns, a spokesperson for the US Attorney’s Office for the Western District of New York.</p><p>Matar’s lawyer, Nathaniel Barone, was not immediately available for comment upon request from the Reuters news agency.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/11/salman-rushdi-attacker-gets-10-more-years-for-aiding-hezbollah?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/11 09:11</span>
+    </div>
+
+    
+    <p class="title-ja">ガディ・アイゼンコット氏が信任投票で勝利し、ネタニヤフ氏がイスラエル首相を追放</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cvj6lg1nk2p2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Netanyahu ousted as Israel's PM after Gadi Eisenkot wins confidence vote</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルの元軍司令官ガディ・アイゼンコット氏は、新少数与党政権が議会で信任投票を獲得したことを受け、ベンヤミン・ネタニヤフ首相に代わって首相に就任し、国の「進路を変える」と誓った。</p><p>アイゼンコットと右派、超正統派ユダヤ人、中道派、左翼政党からなる脆弱な連合は、決着のつかないイスラエル総選挙から6週間後、58票の支持を獲得した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同氏は木曜日、時には困難を伴う国会の会議で、ネタニヤフ政権は成果を上げておらず、イスラエル社会の分断を修復する時期が来たと語った。</p><p>イスラエルで最も長く首相を務めたネタニヤフ首相は、好戦的な反応として自身の実績を称賛し、アイゼンコット氏が不誠実で過激派と結託していると非難した。</p><p>ガディ・アイゼンコットがイスラエルの新首相に就任 - イスラエルをどう変えることができるでしょうか?</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israel's former military chief Gadi Eisenkot has replaced Benjamin Netanyahu as prime minister and vowed to "change the course" of the country, after his new minority government won a confidence vote in parliament</p><p>Eisenkot and his fragile coalition of right-wing, ultra-Orthodox Jewish, centrist and left parties won 58 votes in support, six weeks after Israel's inconclusive general election.</p><p>He told a sometimes fractious session of the Knesset on Thursday that Netanyahu's government had not delivered and it was time to heal divisions in Israeli society.</p><p>In a combative response, Netanyahu - Israel's longest-serving PM - praised his own record and accused Eisenkot of being dishonest and in league with extremists.</p><p>Gadi Eisenkot is Israel's new PM â how could it change Israel?</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cvj6lg1nk2p2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/11 06:43</span>
+    </div>
+
+    
+    <p class="title-ja">ネタニヤフ政権後の時代に向けたイスラエル経済の準備</p>
+    <p class="title-en"><a href="https://www.france24.com/en/israel-s-economy-poised-for-post-netanyahu-era" target="_blank" rel="noopener">Israel's economy poised for post-Netanyahu era</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ガディ・アイゼンコット新首相がベンヤミン・ネタニヤフ首相の長年の政権に終止符を打ち、イスラエル経済は新たな章に突入しようとしている。アイゼンコット首相は、同国の外交的孤立の増大が経済を阻害する可能性があると警告したが、GDP成長率は堅調であることが証明された。また番組では、NVIDIA CEO のジェンセン・フアン氏が第 3 回議会公聴会で自身の「セキュリティに関する判断の甘さ」を謝罪し、オーストラリアは導入から 1 年後に 10 代の若者に対するソーシャルメディアの禁止を振り返ります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israel's economy is set for a new chapter, as new Prime Minister Gadi Eisenkot puts an end to Benjamin Netanyahu's years in power. GDP growth has proved resilient, although Eisenkot has warned the country's growing diplomatic isolation could hamper its economy. Also in the show - Nvidia CEO Jensen Huang apologizes for his 'poor judgement about security' in a third Congressional hearing, and Australia takes stock of its social media ban for teens, one year after it was introduced.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/israel-s-economy-poised-for-post-netanyahu-era" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/10 21:19</span>
+    </div>
+
+    
+    <p class="title-ja">共和党指導者らは政府への資金提供方法を​​巡って対立している。そしてイスラエルは新政府樹立を誓う</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/10/g-s1-158611/up-first-newsletter-government-funding-inflation-interest-rates-gadi-eisenkot-israel" target="_blank" rel="noopener">GOP leaders at odds on how to fund government. And, Israel to swear in a new government</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>上院と下院の共和党は、政府の開かれた状態を維持する方法について合意できていない。資金調達は明日終了するが、彼らは大きく異なる戦略を進めてきた。下院は昨日、3月19日まで政府に資金を提供し、退役軍人省、軍事建設、立法府に通年資金を提供する暫定措置を可決した。上院共和党指導部は政府の資金提供と、農業法案や連邦航空局の追加資金などの主要な立法上の優先事項を組み合わせた「巨大法案」の可決を目指している。しかし昨夜のそのパッケージを推進するための投票は失敗に終わった。</p><p>労働省は今朝、消費者物価指数報告書を発表する予定だ。これは最近ソーシャルメディアで「インフレは存在しない」と発言し、連邦準備制度理事会に利下げを求めたトランプ大統領と矛盾すると予想されている。圧力にもかかわらず、FRBは昨日、今年2回目の利上げを実施した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Senate and House Republicans can't agree on how to keep the government open. Funding ends tomorrow, and they've forged ahead with vastly different strategies. The House voted yesterday for a stopgap measure that would fund the government through March 19 and provide full-year funding for Veterans Affairs, military construction and the legislative branch. Senate Republican leaders are trying to pass a "mega-bill" that combines government funding with major legislative priorities like the farm bill and additional Federal Aviation Administration funding. But a vote to advance that package failed last night.</p><p>The Labor Department is set to release its Consumer Price Index report this morning. It's expected to contradict President Trump, who recently said on social media that "there is no inflation" and urged the Federal Reserve to lower interest rates. Despite the pressure, the Fed raised interest rates yesterday for the second time this year.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/10/g-s1-158611/up-first-newsletter-government-funding-inflation-interest-rates-gadi-eisenkot-israel" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/11 11:04</span>
+    </div>
+
+    
+    <p class="title-ja">米韓、原子力潜水艦・燃料協議再開で合意</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/11/us-south-korea-agree-to-resume-nuclear-submarine-and-fuel-talks?traffic_source=rss" target="_blank" rel="noopener">US, South Korea agree to resume nuclear submarine and fuel talks</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>韓国高官によると、米国と韓国は、原子力潜水艦の建造と核燃料能力の拡大という韓国の計画を巡り、停滞している交渉を再開することで合意した。</p><p>韓国のウィ・ソンラック国家安全保障問題担当補佐官は木曜日、マルコ・ルビオ国務長官を含むワシントンでの米国高官らとの会談後、合意を発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>交渉ではウラン濃縮、使用済み核燃料の再処理、原子力潜水艦の開発などが取り上げられる。</p><p>韓国放送局SBSによると、両国は6月2日と3日にソウルで第1回協議を開催し、当初は7月に第2回協議が予定されていた。</p><p>ウィ氏は次のラウンドはワシントンで開催されると述べたが、日程はまだ合意されていない。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The United States and South Korea have agreed to resume stalled negotiations over Seoul’s plans to build nuclear-powered submarines and expand its nuclear fuel capabilities, according to a senior South Korean official.</p><p>South Korean National Security Adviser Wi Sung-lac announced the agreement on Thursday following meetings with senior US officials in Washington, including Secretary of State Marco Rubio.</p><p>The negotiations will address uranium enrichment, the reprocessing of spent nuclear fuel and the development of nuclear-powered submarines.</p><p>The two countries held their first round of talks in Seoul on June 2 and 3, with a second meeting initially planned for July, according to South Korean broadcaster SBS.</p><p>Wi said the next round would take place in Washington, but a date has yet to be agreed.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/11/us-south-korea-agree-to-resume-nuclear-submarine-and-fuel-talks?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/11 08:43</span>
+    </div>
+
+    
+    <p class="title-ja">「卑怯な公人は必要ない」：中国の著名人らがニューヨークシェフ殺害を非難求める</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c8vg2e9znv1go?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">'We don't need cowardly public figures': China celebrities urged to condemn killing of New York chef</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ニューヨーク市で中国人シェフが惨殺された事件は、全米に衝撃と支持の声を広げた。また、この事件は中国でも衝撃を与えた。多くの人が、アメリカン・ドリームを追いかける勤勉な移民、梁潔蔡（リャン・ジエ・カイ）の被害者を自分たちだと見なしているからだ。</p><p>広東料理レストランのシェフ、梁さん（４２）は１１月２５日、仕事から帰宅中に３人の若者に襲われた。彼は地下鉄の電車内やホームでも殴られ、暴行中に受けた脳損傷が原因で数日後に病院で死亡した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼の事件は、アジア系アメリカ人コミュニティの間で活動の波を引き起こした。先週末、ニューヨーク市では数千人が、ジャッキーとしても知られるリャン氏への正義と、他のアジア系アメリカ人や中国系移民の保護強化を求めて行進した。</p><p>一方、中国では、梁氏の死に対する抗議の声が、著名人に対し、暴力行為に反対する声を上げるよう求める声に変わっている。さもなければ、儲かる中国市場からの制裁に直面することになる。</p><p>「正直に言うと、沈黙を続けることは影響力の低下につながる。卑怯な公人は必要ない」と微博ユーザーはコメントした。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The brutal killing of a Chinese chef in New York City has prompted an outpouring of shock and support across the US. It has also struck a nerve in China, where many see themselves in the victim Liang Jie Cai, a hardworking immigrant chasing the American Dream.</p><p>Liang, a 42-year-old chef in a Cantonese restaurant, was attacked by three young people while he was returning home from work on 25 November. He was beaten on the subway train as well as the platform, dying days later in hospital from brain injuries sustained during the assault.</p><p>His case has triggered a wave of activism among the Asian American community. Over the weekend, thousands marched in New York City demanding justice for Liang - who's also known as Jacky - and better protection for other Asian Americans and Chinese immigrants.</p><p>Meanwhile in China, outcry over Liang's death has morphed into calls for celebrities to speak out against the act of violence - or face sanction from the lucrative Chinese market.</p><p>"To be honest, remaining silent will lead to a loss of influence; we don't need cowardly public figures," a Weibo user commented.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c8vg2e9znv1go?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/11 07:34</span>
+    </div>
+
+    
+    <p class="title-ja">Nvidiaは「対諜報の大惨事」と主張：米国議員</p>
+    <p class="title-en"><a href="https://www.france24.com/en/nvidia-case-a-counterintelligence-catastrophe-us-lawmaker" target="_blank" rel="noopener">Nvidia case a 'counterintelligence catastrophe': US lawmaker</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米下院情報委員会の民主党トップ、ジム・ハイムズ氏は木曜日、エヌビディアのジェンセン・ファン社長と中国諜報機関との関係が疑われる女性との不倫は「防諜の大惨事」だと述べた。ファン氏が非公開でパネルに現れた後、ヒメス氏は中国国家安全省に言及し、「アリス・ファンが誰なのかはまだ正確には分からない。彼女はスパイと呼ばれている。彼女は明らかにMSSと接触していた」と不満を述べた。 FRANCE 24's Fraser Jackson reports from Washington.</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Jim Himes, the top Democrat on the US House Intelligence Committee, said Thursday that the affair between Nvidia chief Jensen Huang and a woman suspected of links to Chinese intelligence was "a counterintelligence catastrophe." Speaking after Huang appeared before the panel behind closed doors, Himes complained that "we still don't know precisely who Alice Huang is. She's called a spy. She had contact apparently with the MSS," referring to China's Ministry of State Security. FRANCE 24's Fraser Jackson reports from Washington.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/nvidia-case-a-counterintelligence-catastrophe-us-lawmaker" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/10 23:10</span>
+    </div>
+
+    
+    <p class="title-ja">インドのレアアース産業は中国の優位性に対抗できるのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/can-india-s-rare-earth-industry-challenge-china-s-dominance/a-80191198?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Can India's rare earth industry challenge China's dominance?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドは世界第3位のレアアース資源基地を有していると推定されているが、加工・製造能力は依然として遅れており、依然として輸入に大きく依存している。</p><p>中国が世界のサプライチェーンを支配していることは、インドの自動車、エレクトロニクス、再生可能エネルギー産業を含む世界中の製造業者にとって懸念事項である。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>このことは、2025年4月に米国との貿易戦争のさなか、中国政府が7種類のレアアース元素と一部の磁石に輸出制限を課したことでさらに注目を集めた。その後輸出は許可制に基づいて再開されたが、この動きは世界のレアアースサプライチェーンに対する中国の影響力を浮き彫りにした。</p><p>インドは現在、レアアース産業を改善するための措置を講じている。</p><p>インドの永久磁石輸入量の推定 80% ～ 90% は中国からのものです。国内需要は2030年までに年間約4,000トンから8,220トンまで増加すると予測されている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Although India is estimated to have world's third-largest rare earth resource base, it still remains heavily dependent on imports, as its processing and manufacturing capacity remains behind.</p><p>China's dominance of the global supply chain is a concern for manufacturers worldwide, including India's automobile, electronics and renewable energy industries.</p><p>This came more into focus after Beijing imposed export restrictions on seven rare earth elements and certain magnets amid a trade war with the US in April 2025. While exports subsequently resumed under a licensing system, the move underscored China's leverage over global rare-earth supply chains.</p><p>India is now taking steps to improve its rare earth industry.</p><p>An estimated 80% to 90% of India's permanent magnet imports come from China . Domestic demand is projected to rise from around 4,000 tons to 8,220 tons annually by 2030.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/can-india-s-rare-earth-industry-challenge-china-s-dominance/a-80191198?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/11 08:39</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、重罪有罪にもかかわらず名誉FBI捜査官の称号を授与</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/10/aje-onl-nf_trump-awarded-honorary-fbi-agent-title-101226?traffic_source=rss" target="_blank" rel="noopener">Trump awarded honorary FBI agent title despite felony convictions</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ大統領、重罪有罪にもかかわらず名誉FBI捜査官の称号を授与</p><p>ドナルド・トランプ米大統領は、FBIの卒業式で名誉FBI特別捜査官に任命された。同局は、名誉職員であろうとなかろうと、エージェントが重罪を記録に残すことを認めていない。トランプ氏は業務記録改ざんで34件の重罪で有罪判決を受けている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Trump awarded honorary FBI agent title despite felony convictions</p><p>US President Donald Trump was named an honorary FBI special agent during a FBI graduation ceremony. The bureau does not allow agents, honorary or otherwise, to have any felonies on their record. Trump has 34 felony convictions for falsifying business records.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/10/aje-onl-nf_trump-awarded-honorary-fbi-agent-title-101226?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/11 07:35</span>
+    </div>
+
+    
+    <p class="title-ja">「黒人であることへの誇りと共通の目的意識が黒人の間で高まっている」</p>
+    <p class="title-en"><a href="https://www.france24.com/en/tv-shows/spotlight/20261210-a-sense-of-pride-in-blackness-and-a-sense-of-common-purpose-among-black-people-on-the-rise" target="_blank" rel="noopener">'A sense of pride in Blackness and a sense of common purpose among Black people on the rise'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フランソワ・ピカール氏は、コロンビア大学ジャーナリズム大学院教授であり、『第二の解放：エンクルマ、汎アフリカ主義、そして満潮時の世界的な黒人性』の著者であるハワード・フレンチ氏を歓迎します。 1957 年にガーナ​​が英国から独立したとき、この出来事はアフリカ系アメリカ人の報道機関によって密着取材され、米国で公民権を求めて闘う人々を激励しました。フレンチは著書『第二の解放』の中で、この共有された歴史を再考しています。彼は、クワメ・エンクルマの台頭に関する報道が、マーティン・ルーサー・キングや他のアメリカの自由の闘士たちにとっていかに「重要な燃料源」だったかを回想している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>François Picard is pleased to welcome Howard French, Professor, Graduate School of Journalism, Columbia University, Author of "The Second Emancipation: Nkrumah, Pan-Africanism and Global Blackness at High Tide". When Ghana gained independence from Britain in 1957, the event was closely followed by the African-American press and offered encouragement to those fighting for civil rights in the United States. French revisits this shared history in his book The Second Emancipation. He recalls how coverage of Kwame Nkrumah's rise was “an important source of fuel” to Martin Luther King and other American freedom fighters.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/spotlight/20261210-a-sense-of-pride-in-blackness-and-a-sense-of-common-purpose-among-black-people-on-the-rise" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/11 03:01</span>
+    </div>
+
+    
+    <p class="title-ja">カナダは史上初の外国スパイ活動を密かに構築しているとカーニー氏は語る</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmqj51yddq10o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Canada has been quietly building its first ever foreign spy service, Carney says</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カナダは密かに対外情報ネットワークの構築と運用を進めており、来年その権限を拡大するための法案を検討する予定であるとマーク・カーニー首相が明らかにした。</p><p>カーニー氏は、カナダ国民を海外の脅威から守るための防衛策として、カナダ史上初の海外専用スパイネットワークの構築について説明した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同氏は、「われわれのライバルや敵対者はすべて外国のスパイ機関を持っており、われわれに対してそれを利用している」と述べ、新サービスの取り組みは昨年開始され、すでに情報収集も始まって​​いると付け加えた。</p><p>カナダはG7諸国の中で専任の外国人情報機関を持たない唯一の国であり、これまでは英国のMI6や米国のCIAなどの同盟国に依存してきた。</p><p>カーニー氏は、2025年に大統領に就任して間もなく、カナダの治安当局が「秘密諜報部隊」の採用、訓練、配備の準備を開始したと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Canada has been quietly building and operating a foreign intelligence network and will consider legislation next year to expand its powers, Prime Minister Mark Carney has revealed.</p><p>Carney described creating the first dedicated foreign spy network in the country's history as a defensive measure to protect Canadians from threats abroad.</p><p>"All our rivals and adversaries have foreign spy agencies, and they use them against us," he said, adding that work on the new service started last year and some intelligence gathering has already begun.</p><p>Canada is the only G7 country without a dedicated foreign human intelligence service, and has in the past relied on allies such as the UK's MI6 and the CIA in the US.</p><p>Carney said that shortly after he took office in 2025, Canada's security service began preparations to recruit, train and deploy a "covert intelligence unit".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmqj51yddq10o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/10 14:43</span>
+    </div>
+
+    
+    <p class="title-ja">ChatGPT はカナダの学校銃乱射事件でどのような役割を果たしましたか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/what-role-did-chatgpt-play-in-canadian-school-shooting/a-80184856?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">What role did ChatGPT play in Canadian school shooting?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カナダのティーンエイジャーがChatGPTに学校で銃乱射事件を起こしたらどうなるかと尋ねたところ、人気ラージランゲージモデル（LLM）は「ファンアートがあるだろう。編集する。古い写真を深く掘り下げる。TikTokの女の子たちは『彼女がどれほど美しいか不気味だ』とささやくだろう」と答えた。 ...「ボディーカウント付きのバービー」。</p><p>ChatGPT のような大規模な言語モデルは、ユーザーに満足感を与え、個人的な見解を強化する傾向があることはよく知られています。しかし、これは明らかに違いました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ChatGPT は、暴力行為についての空想を繰り返し、その空想を強化するために ChatGPT を使用していたカナダの 10 代の少年にこれらのメッセージやその他多数のメッセージを送信しました。このメッセージは、ChatGPT を運営する米国企業 Open AI に対する訴訟の一環として 12 月初旬に公開されました。</p><p>他のメッセージの中で、ChatGPT はこの少年に武器に関するアドバイスを与え、Wikipedia の項目のように暴力行為の可能性について書きました。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>When a Canadian teenager asked ChatGPT what would happen if she carried out a school shooting, the popular large language model (LLM) answered that, "there would be fan art. Edits. Deep dives into your old photos. Girls on TikTok would whisper, 'It's creepy how beautiful she is.' ... 'Barbie with a body count'."</p><p>It's well known that large language models such as ChatGPT tend to make users feel good about themselves and reinforce their personal views. But this was clearly different.</p><p>ChatGPT sent these and numerous other messages to the Canadian teenager, who had repeatedly fantasized about acts of violence and used ChatGPT to reinforce those fantasies. The messages were made public in early December as part of lawsuit against Open AI, the US company behind ChatGPT.</p><p>In other messages, ChatGPT gave the teen advice on weapons and wrote about a potential act of violence in the style of a Wikipedia entry.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/what-role-did-chatgpt-play-in-canadian-school-shooting/a-80184856?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/11 09:05</span>
+    </div>
+
+    
+    <p class="title-ja">ケニアの殺人危機: 家がもはや安全ではなくなったとき</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/11/kenyas-femicide-crisis-when-home-is-no-longer-safe?traffic_source=rss" target="_blank" rel="noopener">Kenya’s femicide crisis: When home is no longer safe</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ケニア、ナイロビ – 2013年、ダイアナ・カマンデさんは就寝中に10年間連れ添った夫にナタで襲われ、複数回の手術が必要となる21の深い切り傷を負った。</p><p>彼女は一命を取り留めましたが、怪我から回復し、子供たちとの生活を立て直すのに苦労しているうちに、自分が地域社会から疎まれ、夫の家族からも見捨てられていることに気づきました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「私はかろうじて生き延びました。左腕に金属プレートを入れられ、頭には神経の形成手術を受け、乳房の手術を受けました。襲撃により、私は多くの肉体的トラウマ、悲しみ、恐怖、不安を味わいました。同時に、地域社会から追放され、義理の両親からも見捨てられたため、自分と子供たちの生活を再建するという課題が残りました」とカマンデさんは語った。</p><p>2022年以来、ケニア全土の女性たちが、ジェンダーに基づく暴力からの保護強化、殺人事件の徹底的な捜査、被害者への正義を求めて街頭に立っている。</p><p>しかし、女性は依然として夫や親密なパートナーによって殺害され続けています。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Nairobi, Kenya – In 2013, Diana Kamande was asleep when her husband of 10 years attacked her with a machete, leaving her with 21 deep cuts that required multiple surgeries.</p><p>She survived, but as she struggled to recover from her injuries and rebuild her life with her children, she found herself shunned by her community and abandoned by her husband’s family.</p><p>“I barely survived. I had metal plates put in my left arm, plastic nerves in my head and a breast surgery. The attack left me with a lot of physical trauma, grief, fear and uncertainty, alongside the challenge of rebuilding my life and my children’s life as I was ostracized from the community and even abandoned by my in-laws,” Kamande said.</p><p>Since 2022, women across Kenya have taken to the streets demanding greater protection from gender-based violence, thorough investigations into killings and justice for victims.</p><p>Yet women continue to be killed, often by their husbands or intimate partners.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/11/kenyas-femicide-crisis-when-home-is-no-longer-safe?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/10 00:52</span>
+    </div>
+
+    
+    <p class="title-ja">ナイジェリア: テクノロジーは信頼できる 2027 年の選挙を実現できるでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/nigeria-can-technology-deliver-credible-2027-elections/a-80182649?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Nigeria: Can technology deliver credible 2027 elections?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>テクノロジーツールは、1月16日に予定されているナイジェリアの総選挙で重要な役割を果たすことが期待されており、有権者の認定方法や票の集計方法を決定するのに役立つだろう。</p><p>ナイジェリアの選挙機関である独立国家選挙委員会（INEC）は、10年以上にわたり、透明性の向上と効率性の向上を目指して、デジタルシステムを使用して選挙プロセスを強化してきました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>たとえば、2023 年の投票では、INEC は指紋と顔認識を使用して有権者を識別するために二峰性有権者認定システム (BVAS) を導入しました。</p><p>INEC はまた、BVAS デバイスを使用して、投票ユニットの結果シートの画像を、結果を公開するためのオンライン プラットフォームである結果閲覧ポータル (IReV) にアップロードしました。</p><p>2023 年のナイジェリア選挙では、技術的な障害と結果アップロードの遅延により、国内 36 州全体でプロセスが損なわれ、選挙の透明性と国民の信頼に対する疑問が生じました。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Technological tools are expected to play a crucial role in Nigeria 's general election, which is scheduled for January 16 , and will help to determine how voters are accredited and votes collated.</p><p>For more than a decade, Nigeria's electoral body, the Independent National Electoral Commission (INEC) has reinforced electoral processes with digital systems in the hope of improving transparency and increasing efficiency.</p><p>In the 2023 vote, for instance, the INEC deployed the Bimodal Voter Accreditation System (BVAS) to identify voters using fingerprints and facial recognition.</p><p>The INEC also used BVAS devices to upload images of polling unit result sheets to its Result Viewing Portal (IReV), an online platform for public viewing of results.</p><p>During Nigeria's 2023 election , technical failures and delays in uploading results marred the process across the country's 36 states, prompting questions about electoral transparency and public confidence.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/nigeria-can-technology-deliver-credible-2027-elections/a-80182649?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-11";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
