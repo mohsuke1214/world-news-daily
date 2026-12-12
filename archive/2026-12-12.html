@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月12日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">3</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">3</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/12 11:05</span>
+    </div>
+
+    
+    <p class="title-ja">ライアンエアー、50万人の顧客に影響を与えるデータ侵害を確認</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/12/ryanair-confirms-data-breach-affecting-500000-customers?traffic_source=rss" target="_blank" rel="noopener">Ryanair confirms data breach affecting 500,000 customers</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ライアンエアは、サードパーティの決済プロバイダーであるApexxを介したデータ侵害により、約50万人の顧客の個人情報が流出したと発表した。</p><p>アイルランドの格安航空会社は金曜の声明で漏洩を認め、支払い情報は漏洩していないと顧客に安心させた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「ライアンエアは、事件の性質と範囲を理解し、個人への影響を評価するためにApexxと緊密に協力している」と声明で述べた。 「影響を受けるすべての顧客に通知し、これらの予約を不正な干渉から保護するための措置を講じています。」</p><p>同社はまた、完全な解決に至るまで、Apexxはライアンエアの支払いを処理しないと述べた。</p><p>Apexx社はロンドンに拠点を置く企業で、顧客には英国の航空会社ヴァージン・アトランティック社、ジェット2社、英国のオンライン・ファッション小売業者ASOS社、ドイツの旅行会社TUI社も含まれているが、ロイターのコメント要請にはすぐには応じていない。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ryanair has said a data breach via third-party payment provider Apexx exposed the personal details of approximately 500,000 customers.</p><p>In a statement on Friday, the Irish budget airline confirmed the breach and reassured customers that no payment information had been leaked.</p><p>“Ryanair has been working closely with Apexx to understand the nature and extent of the incident and assess its impact on individuals,” the statement said. “We are notifying all affected customers and implementing measures to protect these bookings from unauthorised interference.”</p><p>The airline also said Apexx will not process any Ryanair payments until a full resolution is reached.</p><p>Apexx – a London-based firm whose clients also include British air carriers Virgin Atlantic, Jet2, British online fashion retailer ASOS and German travel company TUI – did not immediately respond to a Reuters request for comment.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/12/ryanair-confirms-data-breach-affecting-500000-customers?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/12 07:21</span>
+    </div>
+
+    
+    <p class="title-ja">ゼレンスキー大統領、ウクライナで29人死亡のバス攻撃で「非常識な」ロシアの攻撃を非難</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm782y0v445do?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Zelensky condemns 'insane' Russian strike on bus as attacks kill 29 in Ukraine</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>当局者らは金曜日、ウクライナ全土でロシアによる攻撃で29人が死亡し、その中にはバス2台への攻撃や、キエフでの自動車爆弾による軍高官3名の死亡も含まれていたと発表した。</p><p>南部ザポリージャ市で旅客バスが襲撃され、20人が死亡、11人が負傷したと地元当局者が発表した。ゼレンスキー大統領はこれを「全くの狂気、野蛮」と呼んだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>水曜日の初め、同じ市内でミニバスが衝突され、５人が死亡した。</p><p>その後、米国、ロシア、ウクライナはドナルド・トランプ大統領と個別に電話会談を行った後、クリスマスと新年の期間に２回停戦する可能性を示唆した。</p><p>トランプ大統領はTruth Socialで、ロシアのウラジーミル・プーチン大統領が12月31日から1月2日まで、その後ロシア正教のクリスマス期間である1月6日から1月8日までの停戦に同意したと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Twenty-nine people were killed in Russian attacks across Ukraine on Friday, officials said, including strikes on two buses and a car bomb in Kyiv that killed three senior military officers.</p><p>One attack on a passenger bus in the southern city of Zaporizhzhia left 20 people dead and 11 injured, a local official said. President Zelensky called it "absolutely insane, savage".</p><p>Earlier on Wednesday, five people were killed when a minibus was hit in the same city.</p><p>The US, Russia and Ukraine later floated the possibility of two ceasefires over the Christmas and New Year period, after separate phone calls with US President Donald Trump.</p><p>Trump said on Truth Social that Russian President Vladimir Putin had agreed to a ceasefire from 31 December through to 2 January, and then from 6 January through to 8 January - the Orthodox Christmas period in Russia.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm782y0v445do?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/12 06:50</span>
+    </div>
+
+    
+    <p class="title-ja">ゼレンスキー氏、休日停戦提案は「恒久的な平和を交渉する」機会だと発言</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261211-zelensky-says-proposed-holiday-ceasefires-an-opportunity-to-negotiate-a-lasting-peace" target="_blank" rel="noopener">Zelensky says proposed holiday ceasefires an opportunity to 'negotiate a lasting peace'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ウクライナのウォロディミル・ゼレンスキー大統領は金曜日、クレムリンとドナルド・トランプ米大統領が発表した2度の休日停戦を支持すると述べ、ウクライナでの戦闘を鎮静化させようとするトランプ大統領の試みにささやかな前進を示した。ゼレンスキー氏は、停戦は「戦争を止め、恒久的な平和を交渉する良い機会」だと付け加えた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ukrainian President Volodymyr Zelensky on Friday said that he backed a pair of holiday ceasefires announced by the Kremlin and US President Donald Trump, marking a modest step forward in Trump’s attempts to wind down fighting in Ukraine. Zelensky added that the truce was "a good opportunity to stop the war and negotiate a lasting peace".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261211-zelensky-says-proposed-holiday-ceasefires-an-opportunity-to-negotiate-a-lasting-peace" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/12 01:56</span>
+    </div>
+
+    
+    <p class="title-ja">EUの予算対決の遅れでウクライナ支援は「行き詰まり」に</p>
+    <p class="title-en"><a href="https://www.dw.com/en/eu-s-delayed-budget-showdown-puts-ukraine-support-in-limbo/a-80202489?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">EU's delayed budget showdown puts Ukraine support in 'limbo'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドイツのフリードリヒ・メルツ首相は10月、「12月の欧州理事会に向けて、いつもより数枚多めのシャツを用意する必要がある」と語った。ブリュッセルでは、シャツの枚数は、交渉が何日続くと予想されるかを示すよく知られた指標であり、その結果、合意に達するのがどれほど難しいかを示すものである。この場合は、EUの次期7年間の予算という厄介な問題に関するものだ。</p><p>しかし、予想されていた3、4枚ではなく、今では来週のサミットにはシャツ1枚で十分だと思われる。それはEU指導者たちが行き詰まりを打開したという意味ではなく、むしろその逆だ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>欧州理事会のアントニオ・コスタ議長は、EUの次期予算を巡る交渉を1月まで延期した。昼も夜も続く交渉の代わりに、27の国家元首と政府首脳は12月16日にインドのナレンドラ・モディ首相との夕食会に出席するだけだ。</p><p>「正直に言うと、これはちょっとした災難だ」とジャック・ドロール・センターの共同所長代理、ニルス・レデカー氏はDWに語った。 「もともとかなり厳しかったスケジュールが解き明かされるのです。」現在の予算が2027年末に期限切れになるまでにEUがどれくらい早く合意に達できるかは現時点では不透明だと同氏は説明した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>"We should pack a few more shirts than usual for the European Council meeting in December," German Chancellor Friedrich Merz said back in October. In Brussels, the number of shirts is a well-known code for how many days negotiations are expected to last and, consequently, how difficult it will be to reach an agreement — in this case, on the thorny issue of the EU's next seven-year budget.</p><p>But instead of the expected three or four, now it seems one shirt will be enough for next week's summit. That doesn't mean EU leaders have broken their deadlock — quite the contrary.</p><p>European Council President Antonio Costa has postponed negotiations over the EU's next budget until January. Instead of days and nights of negotiations, the 27 heads of state and government will simply attend a dinner with Indian Prime Minister Narendra Modi on December 16.</p><p>"This is a bit of a disaster, to be honest," Nils Redeker, acting co-director of the Jacques Delors Centre, told DW. "It unravels the timeline that was already quite tight to begin with." It is now unclear how soon the EU will be able to reach an agreement before the current budget expires at the end of 2027, he explained.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/eu-s-delayed-budget-showdown-puts-ukraine-support-in-limbo/a-80202489?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/12 09:00</span>
+    </div>
+
+    
+    <p class="title-ja">イラン戦争の実況：イエメンの戦闘が激化する中、フーシ派のミサイルがリヤドを標的に</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/liveblog/2026/12/12/iran-war-live-houthi-missiles-target-riyadh-as-yemen-fighting-escalates?traffic_source=rss" target="_blank" rel="noopener">Iran war live: Houthi missiles target Riyadh as Yemen fighting escalates</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イエメンでの勢力拡大との戦闘中、フーシ派の弾道ミサイルがリヤド近郊で撃墜され、包囲されたタイズへの圧力が強まった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Houthi ballistic missiles are downed near Riyadh while fighting rises in Yemen and pressure tightens on besieged Taiz.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/liveblog/2026/12/12/iran-war-live-houthi-missiles-target-riyadh-as-yemen-fighting-escalates?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/12 03:26</span>
+    </div>
+
+    
+    <p class="title-ja">アブダビ・グッゲンハイム美術館がオープン、世界のポップアートに光を当てる</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/11/g-s1-158936/abu-dhabi-guggenheim-uae-art" target="_blank" rel="noopener">Guggenheim Abu Dhabi opens, casting a light on global pop art</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月11日、アラブ首長国連邦、アブダビでの一般公開初日のアブダビ・グッゲンハイム美術館の外観。アルタフ・カドリ/AP キャプションを隠す</p><p>アブダビ – アブダビ・グッゲンハイム美術館が金曜日に一般公開を開始し、現代美術の新たな世界的ランドマークを確立するために、UAEが建築設計に10億ドルという目もくらむような投資を行ったことを明らかにした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>博物館の総費用ははるかに高額であると推定されていますが、明らかにされていません。</p><p>この美術館はニューヨークのグッゲンハイム美術館よりも小さく、内部に 4,000 頭の象を収容できることを誇っています。この建物は、1年前に亡くなった著名な受賞歴のある建築家、フランク・ゲーリーによって設計されました。</p><p>石油やエアコンが普及する前にアラビアの砂漠で住宅を冷やすために使われていたバルジエル風塔と同様に、風洞として機能する巨大な彫刻の円錐形に囲まれたこの建物のデザインは、それ自体が芸術的な偉業です。 9 つの巨大な円錐はスチール メッシュでできており、最上部の 1 つはオニキス クォーツで、暖かい太陽の光を取り込みます。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>An exterior of the Guggenheim Abu Dhabi museum on its first day open to the public in Abu Dhabi, United Arab Emirates, Dec. 11, 2026. Altaf Qadri/AP hide caption</p><p>ABU DHABI – The Guggenheim Abu Dhabi museum opened its doors to the public on Friday, revealing a dazzling billion dollar investment by the UAE in architectural design to establish a new global landmark for contemporary art.</p><p>The overall cost of the museum is estimated to be far more, but has not been revealed.</p><p>The museum dwarfs the Guggenheim in New York in size, boasting it can hold 4,000 elephants inside. It was designed by Frank Gehry, the renowned award-winning architect who died a year ago.</p><p>Encased in massive sculptural cones that act as wind tunnels, similar to the barjeel wind towers used to cool homes in the Arabian desert before oil and air-conditioning, the building's design is itself an artistic feat. Nine massive cones are made of steel mesh and one, at the very top, is an onyx quartz that lets in the warm glow of the sun.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/11/g-s1-158936/abu-dhabi-guggenheim-uae-art" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/12 03:02</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルのアイゼンコット氏、軍事力強化を誓い、就任初日にネタニヤフ首相と会談</p>
+    <p class="title-en"><a href="https://www.france24.com/en/middle-east/20261211-israel-s-new-pm-eisenkot-vows-to-boost-military-meets-netanyahu-on-first-day-in-office" target="_blank" rel="noopener">Israel's Eisenkot vows to boost military, meets Netanyahu on first day in office</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルの新首相ガディ・アイゼンコットは金曜日の就任丸一日で、軍の規模を拡大し、予備役兵の階級を拡大すると誓った。アイゼンコット氏はまた、現野党指導者の前任者ベンヤミン・ネタニヤフ氏とも会談した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israel's new Prime ​Minister Gadi Eisenkot vowed to boost the size of the military and expand reservist ranks on his first full day in office on Friday. Eisenkot also met his predecessor Benjamin Netanyahu, now head of the opposition.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/middle-east/20261211-israel-s-new-pm-eisenkot-vows-to-boost-military-meets-netanyahu-on-first-day-in-office" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/11 22:57</span>
+    </div>
+
+    
+    <p class="title-ja">長年にわたる戦争の後、ガザのハマスはどれくらい強いのでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/how-strong-is-hamas-in-gaza-after-years-of-war/a-80191879?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">How strong is Hamas in Gaza after years of war?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>12月6日、イスラエルはガザ地区の空爆で過激派ハマス軍事部門のトップ、ナフィズ・ソバイ氏を殺害したと報告した。</p><p>イスラエル軍によると、ソバイ氏はハマス指導部の「中心人物」だった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「ハマスの指導者は誰も免責されない」と当時まだイスラエル首相だったベンヤミン・ネタニヤフは語った。 「私たちは彼ら一人一人と清算をします。」</p><p>2023年10月7日のテロ攻撃でハマスとその同盟戦闘員がイスラエル国内で約1,200人を殺害し、251人を人質に取って以来、ソバイフを含めてイスラエル軍はハマスの軍事指導者5人を殺害した。他の人は、2026年5月のモハメド・オデとイズ・アルディン・アル・ハダドだった。モハメッド・シンワール、2025年5月。そして2024年7月には長年軍事部門長を務めたモハメド・デイフ氏。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>On December 6, Israel reported that it had killed Nafiz Sobaih, the head of the military wing of the militant Hamas group, in an airstrike in Gaza .</p><p>According to Israel's military, Sobaih had been "a central figure" in the Hamas leadership.</p><p>"None of Hamas' leaders will be immune," said Benjamin Netanyahu , who was still Israel's prime minister at the time. "We will settle accounts with each and every one of them."</p><p>Counting Sobaih, the Israel army has now killed five Hamas military leaders since the group and allied fighters killed about 1,200 people in Israel and took 251 hostage in the October 7, 2023, terror attacks . The others were Mohammed Odeh and Izz al-Din al-Haddad in May 2026; Mohammed Sinwar in May 2025; and longtime military wing chief Mohammed Deif in July 2024.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/how-strong-is-hamas-in-gaza-after-years-of-war/a-80191879?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/12 10:41</span>
+    </div>
+
+    
+    <p class="title-ja">ハリー、メーガン、アルトマン: パスポートの世界的なデータ漏洩について私たちが知っていること</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/12/harry-meghan-altman-what-we-know-about-the-global-passport-data-exposure?traffic_source=rss" target="_blank" rel="noopener">Harry, Meghan, Altman: What we know about the global passport data exposure</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>サイバーセキュリティ研究者が、6か国の数百万件の個人記録にアクセスした後、OpenAIの責任者サム・アルトマンやハリー王子とその妻メーガン妃を含む著名人や世界的指導者のパスポートと思われる編集された画像を公開した。</p><p>イートン・ズベア氏は自身のブログに画像を投稿し、ナイジェリア、ザンビア、フィジー、エチオピア、スリランカ、ガーナの入国管理システムをハッキングして入手したと主張した。同氏は、セキュリティ上の脆弱性を暴露するためにこれらを公開したと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ナイジェリア政府は木曜日、移民データベースの大規模な侵害が発生したことを確認した。</p><p>ズベア氏は1年以上を費やして、6カ国のオンラインパスポート、ビザ、国境管理システムのセキュリティの脆弱性を調査した。</p><p>同氏の報告書によると、基本的なセキュリティ上の欠陥により、パスポートのスキャンやビザ申請などの数百万件の記録が、未承認のユーザーがアクセスでき、場合によってはログインせずにアクセスできる状態になったという。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A cybersecurity researcher has published redacted images that appear to be passports of celebrities and world leaders, including OpenAI chief Sam Altman and Prince Harry and his wife Meghan, after accessing millions of personal records across six countries.</p><p>Eaton Zveare posted the images on his blog, saying he obtained them by allegedly hacking the immigration systems of Nigeria, Zambia, Fiji, Ethiopia, Sri Lanka and Ghana. He said he published them to expose security vulnerabilities.</p><p>The Nigerian government confirmed Thursday that a large-scale breach of its migration database had occurred.</p><p>Zveare spent more than a year investigating security vulnerabilities in the online passport, visa and border-control systems of the six countries.</p><p>According to his report, basic security flaws left millions of records, including passport scans and visa applications, accessible to unauthorised users, sometimes without needing to log in.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/12/harry-meghan-altman-what-we-know-about-the-global-passport-data-exposure?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/12 02:03</span>
+    </div>
+
+    
+    <p class="title-ja">サイクロンがスリランカで洪水を引き起こし、モルディブを襲う</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw8082m5ydx7o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Cyclone lashes Maldives after triggering floods in Sri Lanka</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>高級観光で知られるインド洋の小国モルディブが金曜日、サイクロンに見舞われ、国家災害状態を宣言した。</p><p>州気象局によると、サイクロン「カーニ」は首都マレの南に上陸し、最大時速65～75マイル（時速105～121キロ）の持続風と時速80マイルの突風をもたらした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>モルディブのモハメド・ムイズ大統領は木曜日、同国を国家的災害状態に陥れ、生命と財産に対する「重大なリスク」があると警告した。</p><p>モルディブ警察は金曜日、サイクロン発生後、浸水した地域の排水と村の清掃に取り組んでいると発表した。</p><p>約4,000人が一時避難所に移されたが、嵐の間は屋内に留まるよう勧告された人もいた。観光省はホテルや旅行会社に対し、ダイビングやシュノーケリングなどの水上アクティビティの中止を命じた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A cyclone hit the Maldives on Friday, as the tiny Indian Ocean nation known for luxury tourism declared a state of national disaster.</p><p>Cyclone Kaani made landfall south of the capital Male, carrying maximum sustained winds of 65-75mph (105-121km/h) with 80mph gusts, the state weather agency said.</p><p>Maldivian President Mohamed Muizzu warned of "significant risks" to life and property as he placed the country under a state of national disaster on Thursday.</p><p>Maldives Police said on Friday that it was working to drain flooded areas and clean up villages following the cyclone.</p><p>Around 4,000 people were moved to temporary shelters while others were advised to stay indoors during the storm. The tourism ministry ordered hotels and tour operators to suspend water activities such as diving and snorkeling.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw8082m5ydx7o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/11 23:26</span>
+    </div>
+
+    
+    <p class="title-ja">インドの移住パターンが性別によってどのように形成されるか</p>
+    <p class="title-en"><a href="https://www.dw.com/en/how-indian-migration-patterns-are-shaped-by-gender/a-80202034?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">How Indian migration patterns are shaped by gender</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドの海外人口は1990年以来ほぼ3倍に増加しており、数百万人のインド人がより良い雇用機会と経済的安全を求めて海外に移住している。</p><p>国連の国際移住推計によると、2024年には約1,850万人のインド人が国外に住んでいた。このうち男性は1190万人、女性は660万人だった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかしデータによると、インド人の男性と女性は移住先について異なる選択をしている。</p><p>インド人女性は米国、カナダ、英国などの国に住む可能性が高いのに対し、男性は湾岸諸国、特にアラブ首長国連邦、サウジアラビア、クウェート、オマーン、バーレーンなどに移住する可能性が高い。</p><p>データによると、2024 年にはアラブ首長国連邦 (U​​AE) がインド人移民の最大の割合を占め、全体の 17.5% を占めた。次いで米国が 17.1%、サウジアラビア (10.5%)、パキスタン (8.6%)、クウェート (6.6%) と続いた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>India's overseas population has almost tripled since 1990, as millions of Indians move abroad in search of better job opportunities and financial security.</p><p>In 2024, around 18.5 million Indians were living outside the country, according to the UN's international migration estimates. Of these, 11.9 million were men, compared to 6.6 million women.</p><p>But data shows Indian men and women are making different choices on where to immigrate.</p><p>Where Indian women are more likely to live in countries such as the United States , Canada or the United Kingdom , men are more likely to move to the Gulf countries, particularly the United Arab Emirates, Saudi Arabia , Kuwait, Oman and Bahrain .</p><p>The data shows that in 2024, the United Arab Emirates (UAE) was home to the largest share of Indian migrants , accounting for 17.5% of the total. The US came next with 17.1%, followed by Saudi Arabia (10.5%), Pakistan (8.6%) and Kuwait (6.6 %).</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/how-indian-migration-patterns-are-shaped-by-gender/a-80202034?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/11 22:55</span>
+    </div>
+
+    
+    <p class="title-ja">インドネシア、当局が陰謀疑惑を捜査中、新副大統領を選出</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/11/g-s1-158877/indonesia-elects-new-vice-president-as-authorities-probe-alleged-plot" target="_blank" rel="noopener">Indonesia elects new vice president as authorities probe alleged plot</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドネシアのスギオノ人間開発・文化調整大臣（左）とアンディ・アムラン・スライマン農業大臣は、2026年12月2日水曜日、インドネシア・ジャカルタの国会議事堂で、副大統領候補への指名を確認する公式書簡を受け取る人民協議議会指導部との会合に出席する。アフマド・イブラヒム/AP キャプションを隠す</p><p>ジャカルタ、インドネシア — インドネシア議会は金曜日、プラボウォ・スビアント大統領の副大統領に農業大臣を選出した。これは、当局が同政権を弱体化させる陰謀疑惑を捜査する中、プラボウォ氏が権力強化を目指す広範な再編の一環である。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アンディ・アムラン・スライマン氏（58歳）は、人民協議議会の議員727名のうち715名によって選ばれた。同氏はジョコ・ウィドド元大統領の息子、ジブラン・ラカブミン・ラカ氏の後継者となった。ウィドド氏の盟友数人はプラボウォ氏の電話をスパイした疑いで捜査を受けており、大統領はこれが政府打倒の陰謀の一環だったと主張している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Indonesia's Coordinating Minister for Human Development and Cultural Affairs Sugiono, left, and Agriculture Minister Andi Amran Sulaiman attend a meeting with the leadership of the People's Consultative Assembly to receive the official letter confirming their nomination as vice presidential candidates at the parliament building in Jakarta, Indonesia, Wednesday, Dec. 2, 2026. Achmad Ibrahim/AP hide caption</p><p>JAKARTA, Indonesia — Indonesia's parliament on Friday elected the agriculture minister as President Prabowo Subianto 's vice president, part of a broader realignment as Prabowo seeks to consolidate power while authorities investigate allegations of a plot to undermine his administration.</p><p>Andi Amran Sulaiman, 58, was chosen by 715 out of 727 members of the People's Consultative Assembly. He succeeded Gibran Rakabuming Raka, the son of former President Joko Widodo. Several senior Widodo allies are being investigated over allegations they spied on Prabowo's telephone calls, which the president has said was part of a plot to bring down his government.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/11/g-s1-158877/indonesia-elects-new-vice-president-as-authorities-probe-alleged-plot" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/12 07:05</span>
+    </div>
+
+    
+    <p class="title-ja">米国の引き分けで2027年女子ワールドカップでスウェーデン対決が決定</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/11/nx-s1-6069495/fifa-womens-world-cup-soccer-brazil-2027" target="_blank" rel="noopener">U.S. draw sets up Sweden showdown at 2027 Women's World Cup</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月11日、ブラジル・リオデジャネイロの近代美術館（MAM）で行われた2027年FIFA女子ワールドカップブラジル大会の公式抽選会に参加する元米国選手ジュリー・アーツ氏（左）とFIFA女子サッカーチーフオフィサーのサライ・ベアマン氏（2026年12月11日撮影） パブロ・ポルシウンクラ/AFP キャプションを隠す</p><p>リオデジャネイロ、ブラジル — 米国は2027 FIFA女子ワールドカップのグループHでスウェーデン、アイルランド共和国、フィリピンと対戦し、2023年大会で米国を敗退したチームと再戦することになる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>グループステージの組み合わせ抽選会は金曜日、ブラジルのリオデジャネイロ近代美術館（MAM）で発表され、世界的なスポーツスターが式典に参加した。抽選は米国サッカー界のアイコン、ジュリー・アーツ氏とFIFA女子サッカー最高責任者のサライ・ベアマン氏によって行われ、Netflixでライブ配信された。</p><p>スウェーデンは米国にとって馴染みの相手となる。両チームは2023年女子ワールドカップのラウンド16で対戦し、スウェーデンがPK戦の末に勝ち上がった。アメリカ女子代表チーム（USWNT）は、2度目の女子ワールドカップ出場となるアイルランドとフィリピンとも対戦する。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>U.S. former player Julie Ertz (L) and FIFA Chief Women's Football Officer Sarai Bareman take part in the official draw of the FIFA Women's World Cup Brazil 2027, at the Museum of Modern Art (MAM) in Rio de Janeiro, Brazil on Dec. 11, 2026. Pablo Porciuncula/AFP hide caption</p><p>RIO DE JANEIRO, Brazil — The U.S. will face Sweden, the Republic of Ireland and the Philippines in Group H at the 2027 FIFA Women's World Cup, setting up a rematch with the team that eliminated the Americans in the 2023 tournament.</p><p>The group-stage draw was unveiled Friday in Brazil, at the Museum of Modern Art (MAM) in Rio de Janeiro, with a lineup of global sports stars taking part in the ceremony. The draw was conducted by U.S. soccer icon Julie Ertz and FIFA Chief Women's Football Officer Sarai Bareman and streamed live on Netflix.</p><p>Sweden will be a familiar opponent for the U.S. The teams met in the round of 16 at the 2023 Women's World Cup, where Sweden advanced after a penalty shootout. The U.S. Women's National Team (USWNT) will also face Ireland, which is making its second Women's World Cup appearance, and the Philippines.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/11/nx-s1-6069495/fifa-womens-world-cup-soccer-brazil-2027" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/11 19:09</span>
+    </div>
+
+    
+    <p class="title-ja">米国政府閉鎖とは何ですか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/what-is-a-us-government-shutdown/a-71119963?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">What is a US government shutdown?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>誰が米国大統領であっても、ワシントンD.C.では政府機関閉鎖の可能性が常に目前に迫っているようだ。</p><p>今回、上院の民主党と共和党の議員は、2027年3月中旬まで政府を存続させるための応急的な連邦資金調達法案の承認に苦戦している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>政府機関の閉鎖は、政府が年間予算の全部または一部に同意していない場合に発生します。これは、毎年割り当てられる必要がある裁量的支出に影響を与えます。</p><p>このような閉鎖は基本的に、連邦政府が政府のために働く連邦職員や請負業者への給与支払いを停止することを意味する。これは政府の各部門に異なる影響を与える状況です。</p><p>過去には、予算の一部が承認された際に部分的に閉鎖され、政府機関は全額資金を確保され、通常通り業務を行うことができた。予算案が署名されていなかったにもかかわらず、より広範な閉鎖が行われたこともある。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>It seems that no matter who is US president, the possibility of a government shutdown is always just around the corner in Washington, D.C.</p><p>This time, Democratic and Republican lawmakers in the Senate are struggling to approve a stopgap federal funding bill to keep the government running through mid-March 2027.</p><p>A government shutdown occurs when the government has not agreed on its annual budget, in whole or in part. It impacts discretionary spending, which must be appropriated each year.</p><p>Such a shutdown basically means that the federal government stops paying federal employees and contractors who work for the government. It is a situation that impacts each part of the government differently.</p><p>In the past, there have been partial shutdowns when some of the budget had been approved, leaving those agencies fully funded and able to work as usual. There have also been wider shutdowns when none of the budget had been signed into law.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/what-is-a-us-government-shutdown/a-71119963?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/11 03:01</span>
+    </div>
+
+    
+    <p class="title-ja">カナダは史上初の外国スパイ活動を密かに構築しているとカーニー氏は語る</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmqj51yddq10o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Canada has been quietly building its first ever foreign spy service, Carney says</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カナダは密かに対外情報ネットワークの構築と運用を進めており、来年その権限を拡大するための法案を検討する予定であるとマーク・カーニー首相が明らかにした。</p><p>カーニー氏は、カナダ国民を海外の脅威から守るための防衛策として、カナダ史上初の海外専用スパイネットワークの構築について説明した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同氏は、「われわれのライバルや敵対者はすべて外国のスパイ機関を持っており、われわれに対してそれを利用している」と述べ、新サービスの開発作業は昨年開始され、すでに情報収集も始まって​​いると付け加えた。</p><p>カナダはG7諸国の中で専任の外国人情報機関を持たない唯一の国であり、これまでは英国のMI6や米国のCIAなどの同盟国に依存してきた。</p><p>カーニー氏は、2025年に大統領に就任して間もなく、カナダの治安当局が「秘密諜報部隊」の採用、訓練、配備の準備を開始したと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Canada has been quietly building and operating a foreign intelligence network and will consider legislation next year to expand its powers, Prime Minister Mark Carney has revealed.</p><p>Carney described creating the first dedicated foreign spy network in the country's history as a defensive measure to protect Canadians from threats abroad.</p><p>"All our rivals and adversaries have foreign spy agencies, and they use them against us," he said, adding that work on the new service started last year and some intelligence gathering has already begun.</p><p>Canada is the only G7 country without a dedicated foreign human intelligence service, and has in the past relied on allies such as the UK's MI6 and the CIA in the US.</p><p>Carney said that shortly after he took office in 2025, Canada's security service began preparations to recruit, train and deploy a "covert intelligence unit".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmqj51yddq10o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/12 09:00</span>
+    </div>
+
+    
+    <p class="title-ja">ソマリア軍ヘリコプター墜落、13人死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/12/somali-military-helicopter-crash-kills-13?traffic_source=rss" target="_blank" rel="noopener">Somali military helicopter crash kills 13</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ソマリア南部で軍用ヘリコプターが墜落し、乗っていた13人全員が死亡したと同国国防省が発表した。</p><p>金曜日にXに掲載された声明の中で同省は、「ソマリア国軍の垂直離着陸（VTOL）航空機がモガディシュに帰還中に事故に巻き込まれた」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>死者が兵士か民間人か、墜落の原因については言及しなかった。</p><p>この衝突は、数十万人の避難民が避難しているバイドア市の制圧を巡って、軍が元地域指導者に忠実な勢力と戦っている中で起きた。</p><p>同省によると、この航空機は以前、モガディシュから南西部州最大の都市バイドアまで軍事物資を輸送していた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A military helicopter has crashed in southern Somalia, killing all 13 people on board, the country’s Ministry of Defence said.</p><p>In a statement posted on X on Friday, the ministry said that “a Somali National Army aircraft – a vertical take-off and landing (VTOL) aircraft – was involved in an accident while returning to Mogadishu”.</p><p>It did not say whether the dead were soldiers or civilians, or what caused the crash.</p><p>The crash comes as the military fights forces loyal to a former regional leader for control of Baidoa, a city where hundreds of thousands of displaced people are sheltering.</p><p>The aircraft had earlier carried military supplies from Mogadishu to Baidoa, the largest city in South West state, according to the ministry.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/12/somali-military-helicopter-crash-kills-13?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/12 06:21</span>
+    </div>
+
+    
+    <p class="title-ja">HRW、ティグレでの戦争犯罪疑惑の捜査を要請</p>
+    <p class="title-en"><a href="https://www.france24.com/en/tv-shows/eye-on-africa/20261211-hrw-urges-probe-into-alleged-war-crimes-in-tigray" target="_blank" rel="noopener">HRW urges probe into alleged war crimes in Tigray</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>まず、9月にエチオピア軍がティグレ州の2つの町を砲撃し、少なくとも62人の民間人が死傷した。その後、ナイロビアの住民は水の消費量を減らすよう訴え、そうしなければ2027年4月までにケニアの首都が枯渇する危険を冒した。また、マラウイの外貨危機が同国の医療制度を瀬戸際に追い込んでいる。医療用品や外科用品の80％以上を輸入しているこの国にとって、これは大きな懸念事項だ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>First, the shelling of two towns in Tigray by the Ethiopian army in September left at least 62 civilians dead or wounded. Then, Nairobian residents urged to reduce water consumption or risk seeing the Kenyan capital run dry by April 2027. And, Malawi's foreign currency crisis is pushing the country's healthcare system to the brink. A major concern in a country that imports more than 80% of its medical and surgical supplies.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/eye-on-africa/20261211-hrw-urges-probe-into-alleged-war-crimes-in-tigray" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/12 02:11</span>
+    </div>
+
+    
+    <p class="title-ja">南アフリカ：難民の運命は危機に瀕している</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261211-south-africa-fate-of-refugees-hangs-in-balance" target="_blank" rel="noopener">South Africa: Fate of refugees hangs in balance</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>南アフリカのリンデラ送還センターにいる不法移民のグループは、ヨハネスブルグ高等裁判所からの重要な判決を待っている。センターから解放されるという彼らの希望は、ある一つの主張にかかっています。それは、彼らが国への亡命を求めているということです。しかし、この事件は反移民団体の怒りを引き起こし、プレトリアにジュネーブ条約からの離脱を求めている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A group of undocumented migrants in South Africa's Lindela Repatriation Centre await a key judgement from the Johannesburg High Court. Their hopes of being liberated from the centre rest on one claim - they are seeking asylum in the country. The case, however, has sparked outrage in anti-immigration groups, who are calling on Pretoria to leave the Geneva Convention.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261211-south-africa-fate-of-refugees-hangs-in-balance" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-12";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
