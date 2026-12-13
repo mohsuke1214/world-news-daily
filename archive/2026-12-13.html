@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月13日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">3</span></a>
+  
+  <a href="#other">その他・国際 <span class="count">3</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/13 09:58</span>
+    </div>
+
+    
+    <p class="title-ja">トミー・ロビンソン、判決を前にクリスマス集会を開催</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/13/tommy-robinson-holds-christmas-rally-ahead-of-sentencing?traffic_source=rss" target="_blank" rel="noopener">Tommy Robinson holds Christmas rally ahead of sentencing</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トミー・ロビンソン、判決を前にクリスマス集会を開催</p><p>極右人物トミー・ロビンソンがデイリー・メール記者2人に嫌がらせをしたとして有罪判決を受ける数日前、ロンドンでのクリスマス集会に先立って抗議参加者が集まった。デモ参加者らは、この集会はイスラム嫌悪や反移民の言説を促進するためにキリスト教を利用していると主張している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Tommy Robinson holds Christmas rally ahead of sentencing</p><p>Protesters gathered ahead of a Christmas rally in London organised by far-right figure Tommy Robinson, days before he is due to be sentenced for harassing two Daily Mail journalists. Protesters say the rally uses Christianity to promote Islamophobic and anti-immigration rhetoric.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/13/tommy-robinson-holds-christmas-rally-ahead-of-sentencing?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/13 07:35</span>
+    </div>
+
+    
+    <p class="title-ja">キエフへの攻撃が激化する中、ロシアは外交官が依然として自らの危険にさらされていると主張</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/12/nx-s1-6070527/as-attacks-ramp-up-on-kyiv-russia-says-diplomats-remain-at-their-own-peril" target="_blank" rel="noopener">As attacks ramp up on Kyiv, Russia says diplomats remain at their own peril</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>キエフ中心部に対するロシアのミサイルとジェット推進無人機攻撃のエスカレートにより、大使館が攻撃で被害を受けた外交官を含むウクライナの首都の住民の生活は危険なほど予測不能となっている。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russia's escalating missile and jet-powered drone strikes on central Kyiv have made life dangerously unpredictable for residents of the Ukrainian capital, including diplomats whose embassies were damaged by attacks.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/12/nx-s1-6070527/as-attacks-ramp-up-on-kyiv-russia-says-diplomats-remain-at-their-own-peril" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/13 06:08</span>
+    </div>
+
+    
+    <p class="title-ja">セルビアの爆発物工場で爆発、11人死亡、1,700人以上負傷</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c6vg2xje8mz2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Blast at Serbia explosives factory kills 11 and injures more than 1,700</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>首都ベオグラード近郊のセルビアの爆発物工場で一晩中大規模な爆発があり、少なくとも11人が死亡、1,772人が負傷したと地元当局が発表した。</p><p>バリエ町のプルヴァ・イスクラ工場での爆発は土曜日の現地時間午前３時１４分（グリニッジ標準時午前２時１４分）に発生し、更なる爆発の恐れから大規模な避難を余儀なくされた。非常事態が宣言され、捜索救助活動が続いている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>科学者らは15分間に10回以上の爆発を記録し、地震活動によって地面が揺れた。これはマグニチュード2.8の地震に相当する。</p><p>爆発の原因はまだ調査中であり、ブラチスラフ・ガイエ国防大臣代理は妨害行為の可能性を排除していない。</p><p>12月13日から3日間の全国喪が宣言された。死者数はさらに増加するのではないかとの懸念もある。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least 11 people have been killed and 1,772 injured in a massive overnight blast at a Serbian explosives factory near the capital Belgrade, local officials have said.</p><p>The blast at the Prva Iskra factory in the town of BariÄ happened at 03:14 local time (02:14 GMT) on Saturday, forcing mass evacuation over fears of further explosions. A state of emergency has been declared, as a search and rescue operation continues.</p><p>Scientists recorded more than 10 detonations in 15 minutes, causing the ground to shake with seismic activity - equivalent to a 2.8 magnitude earthquake.</p><p>The cause of the blast is still being investigated, with acting Defence Minister Bratislav GaÅ¡iÄ not ruling out sabotage.</p><p>Three days of national mourning have been declared starting from 13 December. There are fears that the death toll will rise further.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6vg2xje8mz2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/13 04:24</span>
+    </div>
+
+    
+    <p class="title-ja">事故か妨害行為か？セルビアの工場災害</p>
+    <p class="title-en"><a href="https://www.france24.com/en/tv-shows/spotlight/20261212-accident-or-sabotage-serbia-s-factory-disaster" target="_blank" rel="noopener">Accident or Sabotage? Serbia’s factory disaster</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ベオグラードの南西約30キロにあるセルビアの町バリチでは、大規模な救助活動が現在も続いている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>There are significant rescue operations still ongoing as we go to air in the Serbian town of Barič, about 30 kilometres south-west of Belgrade.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/tv-shows/spotlight/20261212-accident-or-sabotage-serbia-s-factory-disaster" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/13 09:28</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル人、アイゼンコット新政府に対する賛否両論の集会を開催</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/13/israelis-hold-rival-rallies-for-and-against-eisenkots-new-government?traffic_source=rss" target="_blank" rel="noopener">Israelis hold rival rallies for and against Eisenkot’s new government</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>数千人のイスラエル人がテルアビブでガディ・アイゼンコット首相の新政府を支持し、反対する反対運動に結集した。</p><p>土曜日、新政府に反対する数百人のデモ参加者が市内の主要高速道路を封鎖し、極右のイタマール・ベン・グヴィル元国家安全保障大臣も群衆に加わった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>抗議活動参加者を解散させるために放水銃が使用された。警察は、デモ参加者らが「発火装置」を発射し、石を投げ、タイヤを燃やしたと発表した。 AFP通信の映像には、一部のデモ参加者が警察官と衝突する様子が映っていた。</p><p>タイムズ・オブ・イスラエル紙によると、警察は高速道路での抗議活動で24人を逮捕し、警察官5人が負傷したと発表した。</p><p>イスラエルメディアはまた、一部のデモ参加者が封鎖された高速道路を徘徊し、車の窓を割ったり、アラブ人と思われる人々を名指ししたりしたと伝えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Thousands of Israelis have rallied in Tel Aviv in rival protests to support and oppose the new government of Prime Minister Gadi Eisenkot.</p><p>Hundreds of protesters against the new government blocked a major highway in the city on Saturday, with far-right former National Security Minister Itamar Ben-Gvir joining the crowd.</p><p>Water cannons were used to disperse the protesters. Police said the protesters fired “pyrotechnic devices”, threw stones and burned tyres. Footage from the AFP news agency showed some protesters clashing with police officers.</p><p>Police said they arrested 24 people, and five police officers were injured at the highway protest, according to The Times of Israel.</p><p>Israeli media also said some protesters roamed the blocked highway, smashing car windows and pointing out people they thought were Arab.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/13/israelis-hold-rival-rallies-for-and-against-eisenkots-new-government?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/13 06:59</span>
+    </div>
+
+    
+    <p class="title-ja">フーシ派、イエメンでの致命的な攻撃を受けてサウジアラビアへの新たな攻撃を主張</p>
+    <p class="title-en"><a href="https://www.france24.com/en/middle-east/20261212-new-houthi-strikes-in-saudi-arabia-following-attack-in-yemen" target="_blank" rel="noopener">Houthis claim new strikes in Saudi Arabia following deadly attack in Yemen</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イエメンのフーシ派は土曜日、首都リヤド、ジッダ港、サウジのパイプラインを標的として、サウジアラビアに対して数回の攻撃を行ったと発表した。イエメン当局は、同国南部アデンでイランが支援する沿岸警備隊による攻撃で４人が死亡したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Yemen's Houthis said Saturday that they had carried out several strikes on Saudi Arabia, targeting the capital Riyadh, the port of Jeddah, and a Saudi pipeline. Yemeni authorities reported four deaths in an attack from the Iran-backed group on coastguards in Aden, in the south of the country.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/middle-east/20261212-new-houthi-strikes-in-saudi-arabia-following-attack-in-yemen" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/13 05:46</span>
+    </div>
+
+    
+    <p class="title-ja">ガザではモロッコがイスラエルとの関係とパレスチナ人支援のバランスをとる</p>
+    <p class="title-en"><a href="https://www.dw.com/en/in-gaza-morocco-balances-ties-with-israel-and-aid-for-palestinians/a-80200219?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">In Gaza, Morocco balances ties with Israel and aid for Palestinians</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>計画されているガザ国際安定化軍へのモロッコの参加が具体化しつつあるようだ。</p><p>12月初め、部隊を率いるアメリカ人のジャスパー・ジェファーズ少将は、モロッコ、コソボ、アルバニアから最大500人の兵士を60日以内にガザ地区に派遣すると発表した。イスラエルは以前、ウガンダも参加すると発表していた。同軍はまずガザ南部のラファ地域に基地を設置する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この使節団は、米国に対する信頼性を示し、イスラエルとの関係を強化するため、モロッコの外交政策上の利益にかなうものである。モロッコとイスラエルは、ドナルド・トランプ米大統領が主導したアブラハム合意の一環として2020年に国交を樹立した。その見返りとして、米国は西サハラに対するモロッコの主権主張を認め、これはラバトにとって大きな政治的勝利とみなされた。</p><p>ガザ安定化軍設立の原動力であるワシントンとの良好な関係も、ラバトにとって依然として戦略的に重要である。特に、西サハラ紛争における、そして地域のライバルであるアルジェリアに対するモロッコの立場を強化します。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The participation of Morocco in the planned international stabilization force for Gaza seems to be taking shape.</p><p>Earlier in December, Major General Jasper Jeffers, the American who will lead the force, announced that up to 500 soldiers from Morocco, Kosovo and Albania would be deployed to the Gaza Strip within 60 days. Israel had previously announced that Uganda would also participate. The forces will first establish a base in southern Gaza, in the Rafah area.</p><p>The mission serves Morocco's foreign policy interests, as it signals reliability to the United States and strengthens relations with Israel . Morocco and Israel established diplomatic relations in 2020 as part of the Abraham Accords, spearheaded by US President Donald Trump. In return, the US recognized Morocco's claim to sovereignty over Western Sahara , which was considered a major political triumph for Rabat.</p><p>Good relations with Washington , the driving force behind the establishment of the stabilization force in Gaza, also remain strategically important for Rabat. Not least, they strengthen Morocco's position in the Western Sahara conflict and vis-a-vis its regional rival, Algeria .</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/in-gaza-morocco-balances-ties-with-israel-and-aid-for-palestinians/a-80200219?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/12 03:26</span>
+    </div>
+
+    
+    <p class="title-ja">アブダビ・グッゲンハイム美術館がオープン、世界のポップアートに光を当てる</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/11/g-s1-158936/abu-dhabi-guggenheim-uae-art" target="_blank" rel="noopener">Guggenheim Abu Dhabi opens, casting a light on global pop art</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月11日、アラブ首長国連邦、アブダビでの一般公開初日のアブダビ・グッゲンハイム美術館の外観。アルタフ・カドリ/AP キャプションを隠す</p><p>アブダビ – アブダビ・グッゲンハイム美術館が金曜日に一般公開を開始し、現代美術の新たな世界的ランドマークを確立するために、UAEが建築設計に10億ドルという目もくらむような投資を行ったことを明らかにした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>博物館の総費用ははるかに高額であると推定されていますが、明らかにされていません。</p><p>この美術館はニューヨークのグッゲンハイム美術館よりも小さく、内部に 4,000 頭の象を収容できることを誇っています。この建物は、1年前に亡くなった著名な受賞歴のある建築家、フランク・ゲーリーによって設計されました。</p><p>石油やエアコンが普及する前にアラビアの砂漠で住宅を冷やすために使われていたバルジエル風塔と同様に、風洞として機能する巨大な彫刻の円錐形に囲まれたこの建物のデザインは、それ自体が芸術的な偉業です。 9 つの巨大な円錐はスチール メッシュでできており、最上部の 1 つはオニキス クォーツで、暖かい太陽の光を取り込みます。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>An exterior of the Guggenheim Abu Dhabi museum on its first day open to the public in Abu Dhabi, United Arab Emirates, Dec. 11, 2026. Altaf Qadri/AP hide caption</p><p>ABU DHABI – The Guggenheim Abu Dhabi museum opened its doors to the public on Friday, revealing a dazzling billion dollar investment by the UAE in architectural design to establish a new global landmark for contemporary art.</p><p>The overall cost of the museum is estimated to be far more, but has not been revealed.</p><p>The museum dwarfs the Guggenheim in New York in size, boasting it can hold 4,000 elephants inside. It was designed by Frank Gehry, the renowned award-winning architect who died a year ago.</p><p>Encased in massive sculptural cones that act as wind tunnels, similar to the barjeel wind towers used to cool homes in the Arabian desert before oil and air-conditioning, the building's design is itself an artistic feat. Nine massive cones are made of steel mesh and one, at the very top, is an onyx quartz that lets in the warm glow of the sun.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/11/g-s1-158936/abu-dhabi-guggenheim-uae-art" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/13 07:59</span>
+    </div>
+
+    
+    <p class="title-ja">500 件の応募があって不運: 中国での仕事を見つけるためのトップ学生の戦い</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/crwy4kgk9q32o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">500 applications and no luck: A top student's battle to find a job in China</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>不安でいっぱいの胃袋、家族の貯金の札束、そして母親が荷物に押し込んでくれたすぐに食べられるソーセージのパックを抱えて、シャオ・チャンさんは恐るべき旅、つまり中国の首都での就職活動に出発する準備ができていた。</p><p>彼女は昨年、500件以上の仕事に応募したが、うまくいかなかった。捜索は北京にある彼女の大学の寮の部屋から始まり、北部辺境のラストベルトの一部である阿城にある幼少期の自宅から続けられた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼女は、喧騒が絶えることのない人口2,100万人の都市、北京に戻ればチャンスが高まるかもしれないと考えた。</p><p>一流大学でメディアを専攻した22歳の彼にとって、これほど難しいことは想定されていなかった。</p><p>優秀な学生として、彼女はすべてを正しく行っていました。しかし、昨年9月の朝、駅に立った彼女は、その計画がもう機能しないことを悟り、涙を流した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>With a knot of anxiety in her stomach, a wad of her family's savings, and a pack of ready-to-eat sausage her mother had squeezed into her luggage, *Xiao Zhang was ready to set off on a formidable journey â a job hunt in China's capital.</p><p>She had applied for more than 500 jobs over the last year but had no luck. The search began in her university dorm room in Beijing and continued from her childhood home in Acheng, part of the rustbelt on the northern frontier.</p><p>She thought her chances might improve if she returned to Beijing, a city of 21 million where the hustle never stops.</p><p>It wasn't supposed to be this hard for the 22-year-old media major from a top-ranked university.</p><p>As a star student she had done everything right. But standing at the train station on a September morning last year, she teared up as she realised the plan was no longer working.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/crwy4kgk9q32o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/13 01:33</span>
+    </div>
+
+    
+    <p class="title-ja">インド人の男性と女性が別の場所に移住する理由</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-indian-men-and-women-migrate-to-different-places/a-80202034?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why Indian men and women migrate to different places</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドの海外人口は1990年以来ほぼ3倍に増加しており、数百万人のインド人がより良い雇用機会と経済的安全を求めて海外に移住している。</p><p>国連の国際移住推計によると、2024年には約1,850万人のインド人が国外に住んでいた。このうち男性は1190万人、女性は660万人だった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかしデータによると、インド人の男性と女性は移住先について異なる選択をしている。</p><p>インド人女性は米国、カナダ、英国などの国に住む可能性が高いのに対し、男性は湾岸諸国、特にアラブ首長国連邦、サウジアラビア、クウェート、オマーン、バーレーンなどに移住する可能性が高い。</p><p>データによると、2024 年にはアラブ首長国連邦 (U​​AE) がインド人移民の最大の割合を占め、全体の 17.5% を占めた。次いで米国が 17.1%、サウジアラビア (10.5%)、パキスタン (8.6%)、クウェート (6.6%) と続いた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>India's overseas population has almost tripled since 1990, as millions of Indians move abroad in search of better job opportunities and financial security.</p><p>In 2024, around 18.5 million Indians were living outside the country, according to the UN's international migration estimates. Of these, 11.9 million were men, compared to 6.6 million women.</p><p>But data shows Indian men and women are making different choices on where to immigrate.</p><p>Where Indian women are more likely to live in countries such as the United States , Canada or the United Kingdom , men are more likely to move to the Gulf countries, particularly the United Arab Emirates, Saudi Arabia , Kuwait, Oman and Bahrain .</p><p>The data shows that in 2024, the United Arab Emirates (UAE) was home to the largest share of Indian migrants , accounting for 17.5% of the total. The US came next with 17.1%, followed by Saudi Arabia (10.5%), Pakistan (8.6%) and Kuwait (6.6 %).</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-indian-men-and-women-migrate-to-different-places/a-80202034?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/12 23:06</span>
+    </div>
+
+    
+    <p class="title-ja">インドとカナダ、2023年の殺害と外交的対立後、関係再構築を目指す</p>
+    <p class="title-en"><a href="https://www.dw.com/en/india-canada-seek-to-rebuild-ties-after-2023-killing-diplomatic-spat/a-80208203?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">India, Canada seek to rebuild ties after 2023 killing, diplomatic spat</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドのナレンドラ・モディ首相のカナダ訪問は、ブリティッシュ・コロンビア州西部でシーク教徒分離主義者の指導者が殺害されてから急速に悪化した関係修復に向けた重要な一歩となる。</p><p>長年にわたる外交上の対立を経て、各国政府は貿易と戦略的協力を関係の中心に戻そうとしている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>金曜日から始まったモディ首相の2日間の訪問は、2015年以来初めてのカナダへの二国間訪問となる。マーク・カーニー首相が米国との度重なる貿易摩擦の中、カナダの経済連携の多様化を目指している中で行われた。</p><p>カーニー首相はモディ首相を2025年にカナダで開催されるG7サミットに招待しており、外交上の亀裂にもかかわらず関係修復に向けた早期の姿勢を示唆していた。</p><p>モディ首相とカーニー首相は土曜日にオタワで会談し、包括的経済連携協定に関する交渉を進めると予想されている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Indian Prime Minister Narendra Modi's visit to Canada marks a significant step toward repairing a relationship that deteriorated sharply after the killing of a Sikh separatist leader in the western province of British Columbia.</p><p>After years of diplomatic confrontation, the governments are looking to put trade and strategic cooperation back at the center of their relationship.</p><p>Modi's two-day visit, which began on Friday, marks his first bilateral trip to Canada since 2015. It comes as Prime Minister Mark Carney seeks to diversify Canada's economic partnerships amid repeated trade disputes with the United States .</p><p>Carney had invited Modi to the 2025 G7 summit in Canada — signaling an early opening toward repairing ties despite the diplomatic rift.</p><p>Modi and Carney are expected to advance negotiations on a comprehensive economic partnership agreement when they meet in Ottawa on Saturday.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/india-canada-seek-to-rebuild-ties-after-2023-killing-diplomatic-spat/a-80208203?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/11 22:55</span>
+    </div>
+
+    
+    <p class="title-ja">インドネシア、当局が陰謀疑惑を捜査中、新副大統領を選出</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/11/g-s1-158877/indonesia-elects-new-vice-president-as-authorities-probe-alleged-plot" target="_blank" rel="noopener">Indonesia elects new vice president as authorities probe alleged plot</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドネシアのスギオノ人間開発・文化調整大臣（左）とアンディ・アムラン・スライマン農業大臣は、2026年12月2日水曜日、インドネシア・ジャカルタの国会議事堂で、副大統領候補への指名を確認する公式書簡を受け取る人民協議議会指導部との会合に出席する。アフマド・イブラヒム/AP キャプションを隠す</p><p>ジャカルタ、インドネシア — インドネシア議会は金曜日、プラボウォ・スビアント大統領の副大統領に農業大臣を選出した。これは、当局が同政権を弱体化させる陰謀疑惑を捜査する中、プラボウォ氏が権力強化を目指す広範な再編の一環である。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アンディ・アムラン・スライマン氏（58歳）は、人民協議議会の議員727名のうち715名によって選ばれた。同氏はジョコ・ウィドド元大統領の息子、ジブラン・ラカブミン・ラカ氏の後継者となった。ウィドド氏の盟友数人はプラボウォ氏の電話をスパイした疑いで捜査を受けており、大統領はこれが政府打倒の陰謀の一環だったと主張している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Indonesia's Coordinating Minister for Human Development and Cultural Affairs Sugiono, left, and Agriculture Minister Andi Amran Sulaiman attend a meeting with the leadership of the People's Consultative Assembly to receive the official letter confirming their nomination as vice presidential candidates at the parliament building in Jakarta, Indonesia, Wednesday, Dec. 2, 2026. Achmad Ibrahim/AP hide caption</p><p>JAKARTA, Indonesia — Indonesia's parliament on Friday elected the agriculture minister as President Prabowo Subianto 's vice president, part of a broader realignment as Prabowo seeks to consolidate power while authorities investigate allegations of a plot to undermine his administration.</p><p>Andi Amran Sulaiman, 58, was chosen by 715 out of 727 members of the People's Consultative Assembly. He succeeded Gibran Rakabuming Raka, the son of former President Joko Widodo. Several senior Widodo allies are being investigated over allegations they spied on Prabowo's telephone calls, which the president has said was part of a plot to bring down his government.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/11/g-s1-158877/indonesia-elects-new-vice-president-as-authorities-probe-alleged-plot" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/13 08:35</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、ミルウォーキーのモスク銃撃を非難</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/12/aje-onl-nf_ig_thumb_trump-2-121226?traffic_source=rss" target="_blank" rel="noopener">Trump condemns Milwaukee mosque shooting</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ大統領、ミルウォーキーのモスク銃撃を非難</p><p>ドナルド・トランプ米大統領は、ミルウォーキー・イスラム・ダワ・センター外で起きた銃撃事件を「ひどいこと」と非難し、攻撃を止めるために介入した傍観者を称賛した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Trump condemns Milwaukee mosque shooting</p><p>US President Donald Trump condemned the deadly shooting outside the Milwaukee Islamic Dawah Center, describing it as a “terrible thing” and praising the bystander who intervened to stop the attack.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/12/aje-onl-nf_ig_thumb_trump-2-121226?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/12 07:05</span>
+    </div>
+
+    
+    <p class="title-ja">米国の引き分けで2027年女子ワールドカップでスウェーデン対決が決定</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/11/nx-s1-6069495/fifa-womens-world-cup-soccer-brazil-2027" target="_blank" rel="noopener">U.S. draw sets up Sweden showdown at 2027 Women's World Cup</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月11日、ブラジル・リオデジャネイロの近代美術館（MAM）で行われた2027年FIFA女子ワールドカップブラジル大会の公式抽選会に参加する元米国選手ジュリー・アーツ氏（左）とFIFA女子サッカーチーフオフィサーのサライ・ベアマン氏（2026年12月11日撮影） パブロ・ポルシウンクラ/AFP キャプションを隠す</p><p>リオデジャネイロ、ブラジル — 米国は2027 FIFA女子ワールドカップのグループHでスウェーデン、アイルランド共和国、フィリピンと対戦し、2023年大会で米国を敗退したチームと再戦することになる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>グループステージの組み合わせ抽選会は金曜日、ブラジルのリオデジャネイロ近代美術館（MAM）で発表され、世界的なスポーツスターが式典に参加した。抽選は米国サッカー界のアイコン、ジュリー・アーツ氏とFIFA女子サッカー最高責任者のサライ・ベアマン氏によって行われ、Netflixでライブ配信された。</p><p>スウェーデンは米国にとって馴染みの相手となる。両チームは2023年女子ワールドカップのラウンド16で対戦し、スウェーデンがPK戦の末に勝ち上がった。アメリカ女子代表チーム（USWNT）は、2度目の女子ワールドカップ出場となるアイルランドとフィリピンとも対戦する。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>U.S. former player Julie Ertz (L) and FIFA Chief Women's Football Officer Sarai Bareman take part in the official draw of the FIFA Women's World Cup Brazil 2027, at the Museum of Modern Art (MAM) in Rio de Janeiro, Brazil on Dec. 11, 2026. Pablo Porciuncula/AFP hide caption</p><p>RIO DE JANEIRO, Brazil — The U.S. will face Sweden, the Republic of Ireland and the Philippines in Group H at the 2027 FIFA Women's World Cup, setting up a rematch with the team that eliminated the Americans in the 2023 tournament.</p><p>The group-stage draw was unveiled Friday in Brazil, at the Museum of Modern Art (MAM) in Rio de Janeiro, with a lineup of global sports stars taking part in the ceremony. The draw was conducted by U.S. soccer icon Julie Ertz and FIFA Chief Women's Football Officer Sarai Bareman and streamed live on Netflix.</p><p>Sweden will be a familiar opponent for the U.S. The teams met in the round of 16 at the 2023 Women's World Cup, where Sweden advanced after a penalty shootout. The U.S. Women's National Team (USWNT) will also face Ireland, which is making its second Women's World Cup appearance, and the Philippines.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/11/nx-s1-6069495/fifa-womens-world-cup-soccer-brazil-2027" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/11 19:09</span>
+    </div>
+
+    
+    <p class="title-ja">米国政府閉鎖とは何ですか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/what-is-a-us-government-shutdown/a-71119963?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">What is a US government shutdown?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>誰が米国大統領であっても、ワシントンD.C.では政府機関閉鎖の可能性が常に目前に迫っているようだ。</p><p>今回、上院の民主党と共和党の議員は、2027年3月中旬まで政府を存続させるための応急的な連邦資金調達法案の承認に苦戦している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>政府機関の閉鎖は、政府が年間予算の全部または一部に同意していない場合に発生します。これは、毎年割り当てられる必要がある裁量的支出に影響を与えます。</p><p>このような閉鎖は基本的に、連邦政府が政府のために働く連邦職員や請負業者への給与支払いを停止することを意味する。これは政府の各部門に異なる影響を与える状況です。</p><p>過去には、予算の一部が承認された際に部分的に閉鎖され、政府機関は全額資金を確保され、通常通り業務を行うことができた。予算案が署名されていなかったにもかかわらず、より広範な閉鎖が行われたこともある。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>It seems that no matter who is US president, the possibility of a government shutdown is always just around the corner in Washington, D.C.</p><p>This time, Democratic and Republican lawmakers in the Senate are struggling to approve a stopgap federal funding bill to keep the government running through mid-March 2027.</p><p>A government shutdown occurs when the government has not agreed on its annual budget, in whole or in part. It impacts discretionary spending, which must be appropriated each year.</p><p>Such a shutdown basically means that the federal government stops paying federal employees and contractors who work for the government. It is a situation that impacts each part of the government differently.</p><p>In the past, there have been partial shutdowns when some of the budget had been approved, leaving those agencies fully funded and able to work as usual. There have also been wider shutdowns when none of the budget had been signed into law.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/what-is-a-us-government-shutdown/a-71119963?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="other">その他・国際</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/13 10:18</span>
+    </div>
+
+    
+    <p class="title-ja">キックは暴力的過激主義を禁止しているが、モスク襲撃はどのようにしてライブストリーミングされたのだろうか？</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/13/kick-bans-violent-extremism-so-how-was-a-mosque-attack-livestreamed?traffic_source=rss" target="_blank" rel="noopener">Kick bans violent extremism, so how was a mosque attack livestreamed?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>キックは暴力的過激主義を禁止しているが、モスク襲撃はどのようにしてライブストリーミングされたのだろうか？</p><p>キックの暴力的過激主義の禁止にもかかわらず、銃撃犯がミルウォーキーのモスクへの致命的な襲撃をライブストリーミングした。同プラットフォームはアルジャジーラに対し、ストリームが報告された後に司会者が行動したと語った。モハマド・カセムが調査する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Kick bans violent extremism, so how was a mosque attack livestreamed?</p><p>A gunman livestreamed a deadly attack on a Milwaukee mosque despite Kick’s ban on violent extremism. The platform told Al Jazeera its moderators acted after the stream was reported. Mohammad Qasem investigates.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/13/kick-bans-violent-extremism-so-how-was-a-mosque-attack-livestreamed?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/13 09:13</span>
+    </div>
+
+    
+    <p class="title-ja">殺害された料理人梁潔蔡の遺族が団結を呼びかけ、全米で同氏を讃える集会が開かれる</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c9n70n1j32m6o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Family of slain chef Liang Jie Cai calls for unity as rallies honour him across US</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>土曜日、ニューヨーク地下鉄襲撃事件で中国人移民シェフが殺害されたことに抗議するため、数十万人が全米で行進した。</p><p>ブルックリンの通夜で、ジャッキーとして知られる梁潔蔡さんの家族は団結を呼びかけた。支持者らは「ウィー・アー・ジャッキー」という叫び声を上げ、アジア系アメリカ人の治安の改善、説明責任、保護の強化を求めた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>先月のこの攻撃は米国と中国で広範な怒りを引き起こした。検察は、この事件で起訴された当時12歳の少年を含む未成年者3人に対するヘイトクライム罪の追及を行っていない。</p><p>ドナルド・トランプ大統領を含む批評家らは、末っ子に対する潜在的な処罰は軽すぎると主張している。</p><p>ニューヨーク地下鉄でシェフの梁潔蔡氏が殺害された事件について私たちが知っていること</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hundreds of thousands of people marched across the US on Saturday to protest the killing of a Chinese immigrant chef in a New York subway attack.</p><p>At a vigil in Brooklyn, the family of Liang Jie Cai - known as Jacky - called for unity. Supporters chanted the rallying cry "We Are Jacky" and demanded better public safety, accountability and stronger protections for Asian Americans.</p><p>The attack last month ignited widespread outrage in the US and in China. Prosecutors are not pursuing hate-crime charges against the three minors charged in the attack, including a boy aged 12 at the time.</p><p>Critics, including President Donald Trump, say the potential punishment for the youngest boy is too light.</p><p>What we know about New York subway killing of chef Liang Jie Cai</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c9n70n1j32m6o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/13 08:15</span>
+    </div>
+
+    
+    <p class="title-ja">土曜早朝、セルビアの空を大規模な爆発が襲う</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/12/nx-s1-6076858/massive-explosion-rips-through-serbian-sky-early-saturday-morning" target="_blank" rel="noopener">Massive explosion rips through Serbian sky early Saturday morning</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>NPRのフェリックス・コントレラス氏は、セルビアの首都ベオグラード近郊の兵器製造施設で起きた大規模爆発について、ベテランジャーナリストのガイ・デ・ローニー氏に語った。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>NPR's Felix Contreras speaks with veteran journalist Guy De Launey about the massive explosion at a weapon manufacturing facility near the Serbian capital Belgrade.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/12/nx-s1-6076858/massive-explosion-rips-through-serbian-sky-early-saturday-morning" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-13";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
