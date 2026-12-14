@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月14日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">1</span></a>
+  
+  <a href="#other">その他・国際 <span class="count">1</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/14 09:23</span>
+    </div>
+
+    
+    <p class="title-ja">セルビア爆発の惨状を示す衛星写真</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/14/satellite-images-show-devastation-of-serbia-blast?traffic_source=rss" target="_blank" rel="noopener">Satellite images show devastation of Serbia blast</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>セルビア爆発の惨状を示す衛星写真</p><p>衛星画像は、バリッチの町を壊滅的な爆発が襲う前後のセルビアの爆発物工場周辺の惨状を示している。少なくとも１４人が死亡、１７００人以上が負傷し、家屋は破壊され住民は避難した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Satellite images show devastation of Serbia blast</p><p>Satellite images show the devastation around a Serbian explosives factory before and after deadly blasts rocked the town of Baric. At least 14 people were killed and more than 1,700 injured, with homes destroyed and residents evacuated.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/14/satellite-images-show-devastation-of-serbia-blast?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/14 09:20</span>
+    </div>
+
+    
+    <p class="title-ja">英国がG20でロシア指導者と対決することを誓う中、トランプ大統領がプーチン大統領への「敬意」を促す</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261214-trump-calls-for-respect-for-putin-as-uk-vows-to-confront-russian-leader-at-g20" target="_blank" rel="noopener">Trump urges ‘respect’ for Putin as UK vows to confront Russian leader at G20</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は日曜日、ロシアのウラジーミル・プーチン大統領がビデオリンクでG20サミットに参加する際、世界の指導者たちが「敬意を払う」ことを期待すると述べた。英国のアンディ・バーナム首相は、ウクライナ戦争をめぐりプーチン大統領を「批判する」と誓った。トランプ大統領はフロリダ州マイアミ近郊で首脳会談を主催する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump said on Sunday he expected world leaders to be “respectful” when Russian President Vladimir Putin joins the G20 summit by video link. British Prime Minister Andy Burnham had vowed to “call out” Putin over the war in Ukraine. Trump is hosting the summit near Miami, Florida.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261214-trump-calls-for-respect-for-putin-as-uk-vows-to-confront-russian-leader-at-g20" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/14 07:01</span>
+    </div>
+
+    
+    <p class="title-ja">ローマの爆発と爆弾、イタリアの首都で犯罪的な縄張り争いの恐怖を煽る</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/13/nx-s1-6070533/explosions-and-bombs-in-rome-stoke-fear-of-criminal-turf-war-in-italys-capital" target="_blank" rel="noopener">Explosions and bombs in Rome stoke fear of criminal turf war in Italy's capital</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>自家製爆破事件の波がローマの労働者階級の地域を震撼させており、対立する犯罪グループ間の縄張り争いの懸念が高まり、暴力を煽る深刻な社会問題が暴露されている。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A wave of homemade bombings is shaking Rome's working-class neighborhoods, raising fears of a turf war among rival crime groups and exposing deeper social problems fueling the violence.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/13/nx-s1-6070533/explosions-and-bombs-in-rome-stoke-fear-of-criminal-turf-war-in-italys-capital" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/14 05:59</span>
+    </div>
+
+    
+    <p class="title-ja">セルビア爆発、死者数は14人に増加、数千人が依然として避難民に</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm4gn5dd5w29o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Serbia explosion death toll rises to 14 as thousands still displaced</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>セルビアの爆発物工場での爆発による死者数は14人に増加し、6,000人以上の住民が依然として家を追われていると当局が発表した。</p><p>1,700人以上が負傷した首都ベオグラード近郊のバリエで土曜日に起きた事件の原因はいまだ不明であり、当局は憶測をしないよう警告している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アレクサンダー・オピエ暫定大統領は、すべての軍事・防衛産業施設の警備が強化されたと述べた。同氏は、地上の状況は「徐々に」安定しつつあるものの、「残留物質」の爆発はまだ起きていると付け加えた。</p><p>日曜日、国は３日間の服喪を開始した。</p><p>土曜日の早朝に一連の爆発が発生し、国営プルヴァ・イスクラ工場の大部分が破壊され、周辺の住宅地に大きな被害をもたらした。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The death toll from a blast at an explosives factory in Serbia has risen to 14 people, as more than 6,000 residents remain displaced from their homes, officials say.</p><p>The cause of Saturday's incident in BariÄ near the capital Belgrade, which injured more than 1,700 people, is still unclear and officials have warned against speculation.</p><p>Interim President Aleksandar ÄupiÄ said security has been increased at all military and defence industry facilities. He added that the situation on the ground was "gradually" stabilising, but some detonations of "remaining matter" were still occurring.</p><p>On Sunday, the country began three days of mourning.</p><p>A series of explosions took place in the early hours of Saturday morning, destroying most of the state-owned Prva Iskra factory and causing considerable damage to surrounding residential areas.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm4gn5dd5w29o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/14 09:05</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、来週マール・ア・ラーゴでイスラエルのガディ・アイゼンコット首相を迎える</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/14/trump-to-host-israeli-prime-minister-gadi-eisenkot-at-mar-a-lago-next-week?traffic_source=rss" target="_blank" rel="noopener">Trump to host Israeli Prime Minister Gadi Eisenkot at Mar-a-Lago next week</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>匿名の政府関係者によると、ドナルド・トランプ大統領は今月、フロリダ州のマール・ア・ラーゴリゾートにイスラエルのガディ・アイゼンコット首相を迎える予定だという。</p><p>米当局者らはAP通信などの報道機関に対し、トランプ大統領は12月20日の週にアイゼンコット氏と時間を過ごし、現在進行中の対イラン戦争などの問題について話し合う予定だと語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アイゼンコット氏は木曜日に首相に就任した。同氏は、トランプ大統領が右翼政権を支持してきたイスラエルの指導者、ベンヤミン・ネタニヤフ氏の後任となった。</p><p>指導部の交代は、10月に行われたイスラエルの議会選挙の結果、単一の連立政権が国会の過半数に必要な61議席に達しなかったことを受けて行われた。</p><p>その後、さまざまな政党が同盟を結んで政府を樹立しようとする数週間にわたる政治交渉が続いた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>United States President Donald Trump is expected to host Israeli Prime Minister Gadi Eisenkot at his Mar-a-Lago resort in Florida this month, according to unnamed administration sources.</p><p>US officials told news outlets, including The Associated Press, that Trump will spend time with Eisenkot during the week of December 20 to discuss issues like the ongoing US-Israel war against Iran.</p><p>Eisenkot became prime minister on Thursday. He replaced Benjamin Netanyahu, a longtime Israeli leader whose right-wing government Trump had endorsed.</p><p>The leadership shift comes after Israel’s legislative elections in October resulted in no single coalition reaching the 61-seat threshold needed for a majority in the Knesset.</p><p>What followed were weeks of political negotiations as different political parties sought to forge alliances and form a government.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/14/trump-to-host-israeli-prime-minister-gadi-eisenkot-at-mar-a-lago-next-week?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/14 06:07</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルのアイゼンコット氏は今月下旬にフロリダでトランプ大統領と会談する予定</p>
+    <p class="title-en"><a href="https://www.france24.com/en/middle-east/20261213-israel-s-eisenkot-expected-to-meet-trump-in-florida-later-this-month" target="_blank" rel="noopener">Israel's Eisenkot expected to meet Trump in Florida later this month</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルのガディ・アイゼンコット新首相は今月下旬、イラン戦争とガザ情勢について協議するためドナルド・トランプ米大統領と会談する予定だと当局者らは述べた。トランプ氏とアイゼンコット氏の会談は、元イスラエル軍参謀長が木曜日に少数政権の議会承認を獲得して首相に就任して以来初めてとなる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israel's new Prime Minister Gadi Eisenkot is expected to meet US President Donald Trump later this month for talks about the Iran war and the situation in Gaza, officials said. The meeting would be the first between Trump ‌and Eisenkot since the former Israeli military chief ⁠of staff became prime minister on Thursday after winning parliamentary approval for a ​minority government.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/middle-east/20261213-israel-s-eisenkot-expected-to-meet-trump-in-florida-later-this-month" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/13 21:15</span>
+    </div>
+
+    
+    <p class="title-ja">UNRWA暫定長官、機関存続のために奮闘</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/13/nx-s1-6070490/unrwas-interim-chief-fights-to-keep-the-agency-alive" target="_blank" rel="noopener">UNRWA's interim chief fights to keep the agency alive</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>UNRWAの新長官はNPRに対し、パレスチナ難民支援機関は内部からの批判と外部からの挑戦に直面し、生き残るために適応しなければならないと語った。</p><p>NPR プログラミングのトランスクリプトの精度と可用性は異なる場合があります。トランスクリプト テキストは、エラーを修正したり、音声の更新に一致させるために改訂される場合もあります。音声は、元の放送または出版後に編集される場合があります。 NPR の番組の信頼できる記録は音声記録です。 NPR のプラットフォームと製品には、サードパーティによって作成されたプログラムも含まれていることに注意してください。 NPR はそのコンテンツのトランスクリプトを保証できず、一部のトランスクリプトは自動ツールまたはその他のツールを使用して作成される場合があります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>UNRWA's new chief tells NPR the agency for Palestinian refugees must adapt to survive, as he faces criticism from within and challenges from outside.</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/13/nx-s1-6070490/unrwas-interim-chief-fights-to-keep-the-agency-alive" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/13 16:24</span>
+    </div>
+
+    
+    <p class="title-ja">ヨーロッパで活動するテロ組織「HAYI」はイランと関係があると考えられている</p>
+    <p class="title-en"><a href="https://www.dw.com/en/hayi-terror-group-active-in-europe-believed-to-be-linked-to-iran/a-80205339?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">HAYI terror group, active in Europe, believed to be linked to Iran</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2月下旬にイラン戦争が始まって以来、HAYIとして知られる親政権派テロ集団が欧州で活動している兆候がある。</p><p>米国とイスラエルがイランに対する最初の攻撃を開始してからわずか1週間余り後の3月9日、テロ組織は米国とイスラエルの目標に対して作戦を開始すると発表した。 2日後、HAYIはベルギーのリエージュにあるシナゴーグ襲撃事件の犯行声明を出した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>治安当局は、HAYIがイランとテヘランと同盟関係にあるイラクの民兵組織カターイブ・ヒズボラ（ヒズボラ旅団）のために活動しているとされるイラクのシーア派ネットワークと関係があるとしている。</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p><p>HAYIはHarakat Ashab al-Yamin al-Islamiaの略で、「右派の同胞のイスラム運動」と訳されます。西側の安全保障専門家は、この組織が独立して活動していることに疑問を表明しており、米国の検察当局は、この組織がヒズボラ旅団やその他のイラン関連組織の前線であると考えている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Since the start of the Iran war in late February, there have been indications that a pro-regime terror group known as HAYI has been active in Europe.</p><p>On March 9, just over a week after the US and Israel launched their first strikes against Iran , the terror group announced that it would begin operations against US and Israeli targets. Two days later, HAYI claimed responsibility for the attack on a synagogue in Liege, Belgium .</p><p>Security authorities say HAYI is linked to an Iraqi Shiite network that is said to be operating on behalf of Iran and the Iraqi paramilitary Kata'ib Hezbollah, or Hezbollah Brigades, which is allied with Tehran.</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p><p>HAYI stands for Harakat Ashab al-Yamin al-Islamiya, which translates to the Islamic Movement of the Companions of the Right. Western security experts have expressed doubt that the group operates independently, and US prosecutors believe it is a front for the Hezbollah Brigades and other Iran-linked organizations.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/hayi-terror-group-active-in-europe-believed-to-be-linked-to-iran/a-80205339?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/14 10:14</span>
+    </div>
+
+    
+    <p class="title-ja">EU首脳はG20サミットに先立ち、「具体的で持続的な」貿易成果を習氏に求める</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261214-eu-xi-trade-g20-summit" target="_blank" rel="noopener">EU leaders press Xi for ‘tangible and lasting’ trade results ahead of G20 summit</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>欧州連合（EU）指導者のウルズラ・フォン・デア・ライエン氏とアントニオ・コスタ氏は、米国主催のマイアミでのG20サミットに先立って日曜日に中国の習近平国家主席と会談し、通商問題に関する「具体的かつ永続的な結果」を求めた。この会談はブリュッセルと中国の間の脆弱な貿易停戦のさなかに行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>European Union leaders Ursula von der Leyen and Antonio Costa called for “tangible and lasting results” on trade issues during talks with Chinese President Xi Jinping on Sunday ahead of the US-hosted G20 summit in Miami. The meeting came amid a fragile trade truce between Brussels and Beijing.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261214-eu-xi-trade-g20-summit" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/14 09:38</span>
+    </div>
+
+    
+    <p class="title-ja">オーストラリア、悲劇から1年後のボンダイビーチ銃乱射事件を思い出す</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/14/australia-remembers-bondi-beach-mass-shooting-a-year-after-tragedy?traffic_source=rss" target="_blank" rel="noopener">Australia remembers Bondi Beach mass shooting a year after tragedy</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>オーストラリアでは、ここ数十年で最悪の国内最悪の銃乱射事件となった、シドニーのボンダイビーチでのユダヤ人の祭りへの致命的な襲撃事件から1年を迎える中、半旗が掲げられている。</p><p>月曜日の現地時間午後6時42分（グリニッジ標準時7時42分）、最初の銃声が鳴り響いた瞬間に、全米で1分間の黙とうが捧げられる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この記念式典は月曜日の夜にシドニー・オペラハウスで行われる追悼式で終了する。</p><p>2025年12月14日には、ホロコースト生存者と最年少の犠牲者である10歳のマチルダ・ビー・ブリトバン君を含む15人が殺害された。さらに数十人が負傷した。</p><p>先月、高齢の女性が16人目の犠牲者となり、傷に関連した合併症で死亡した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Flags are flying at half-mast as Australia marks one year since the deadly attack on a Jewish festival at Bondi Beach in Sydney – the nation’s worst mass shooting in decades.</p><p>A minute’s silence will be held nationwide at 6:42pm local time (07:42 GMT) on Monday – the moment the first shots rang out.</p><p>The commemoration will end with a memorial service at the Sydney Opera House on Monday night.</p><p>Fifteen people were killed on December 14, 2025, including Holocaust survivors and 10-year-old Matilda Bee Britvan, the youngest victim. Dozens more were injured.</p><p>An elderly woman became the 16th victim last month, dying from complications linked to her wounds.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/14/australia-remembers-bondi-beach-mass-shooting-a-year-after-tragedy?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/14 07:28</span>
+    </div>
+
+    
+    <p class="title-ja">インドの森で8日間ヒツジの上で飼育された後、逃亡したトラが捕獲された</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/13/nx-s1-6077505/tiger-caught-india" target="_blank" rel="noopener">After 8 days on the lam in an Indian forest, an escaped tiger has been captured</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>タミル・ナドゥ州森林局が提供したビデオから取ったこのスクリーンショットには、2026年12月7日月曜日、インド・チェンナイにある広大な都市森林地帯に隣接するヴァンダルル動物園から逃げた12歳の雄のトラが映っている。タミル・ナドゥ州森林局/AP キャプションを隠す</p><p>地元当局者によると、インドで逃走したトラが、わなや追跡者を避けて８日間放浪した後、日曜日に捕獲された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>12月5日、同国南東部チェンナイ近郊のアリグナル・アンナ動物園から逃げ出した12歳の雄のベンガルトラを、救助隊がなだめて捕獲した。タミル・ナドゥ州森林大臣R・V・ランジトクマル氏が日曜日にソーシャルメディアに投稿した写真には、捕獲後に顔に布をかぶせて檻の中で横たわっているトラが写っている。</p><p>ランジトクマールさんは日曜日の別の投稿で、トラは「安全で健康状態も良好」だと書いた。</p><p>トラは9月に初めて野生動物保護センターにやって来た。当局者らによると、その前にトラはインドのニルギリス地区の森を徘徊し、２人を殺害した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>This screengrab taken from a video provided by Tamil Nadu Forest Department shows a 12-year-old male tiger that escaped from Vandalur Zoo, which borders a sprawling city forest area, in Chennai, India, Monday, Dec. 7, 2026. Tamil Nadu Forest Department/AP hide caption</p><p>An escaped tiger in India was caught Sunday after being on the loose for eight days, evading traps and trackers, according to local officials.</p><p>Rescuers tranquilized and captured the 12-year-old male Bengal tiger after it escaped the Arignar Anna Zoological Park near Chennai in the southeastern part of the country on Dec. 5. In a photo posted on social media Sunday by R. V. Ranjithkumar, Minister for Forests of Tamil Nadu, the tiger can be seen lying on its side in a cage with a cloth over its face after it was captured.</p><p>Ranjithkumar wrote in another post on Sunday that the tiger is "safe and in good health."</p><p>The tiger first came to the wildlife rescue center in September; before then, officials say the tiger killed two people and roamed the forest in the Nilgiris district of India.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/13/nx-s1-6077505/tiger-caught-india" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/13 23:33</span>
+    </div>
+
+    
+    <p class="title-ja">インドのレアアース産業は中国の支配に対抗できるのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/can-india-s-rare-earth-industry-challenge-china-s-dominance/a-80191198?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Can India's rare earth industry challenge China's dominance?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドは世界で3番目に大きなレアアース元素資源基地を持っていると推定されているが、同国の加工・製造能力は依然として競合他社に後れを取っているため、依然として輸入に大きく依存している。</p><p>世界のサプライチェーンにおける中国の優位性は、インドの自動車、エレクトロニクス、再生可能エネルギー産業を含む世界中の製造業者にとって懸念事項である。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>このことは、2025年4月に米国との貿易戦争のさなか、中国政府が7種類のレアアース元素と一部の磁石に輸出制限を課したことでさらに注目を集めた。その後輸出は許可制に基づいて再開されたが、この動きは世界のレアアースサプライチェーンに対する中国の影響力を浮き彫りにした。</p><p>インドは現在、レアアース産業を改善するための措置を講じている。</p><p>インドの永久磁石輸入量の推定 80% ～ 90% は中国からのものです。国内需要は2030年までに年間約4,000トンから8,220トンまで増加すると予測されている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Although India is estimated to have world's third-largest rare earth elements resource base, it still remains heavily dependent on imports, as the country's processing and manufacturing capacity remains behind its competitors.</p><p>China's dominance of the global supply chain is a concern for manufacturers worldwide, including India's automobile, electronics and renewable energy industries.</p><p>This came more into focus after Beijing imposed export restrictions on seven rare earth elements and certain magnets amid a trade war with the US in April 2025. While exports subsequently resumed under a licensing system, the move underscored China's leverage over global rare-earth supply chains.</p><p>India is now taking steps to improve its rare earth industry.</p><p>An estimated 80% to 90% of India's permanent magnet imports come from China . Domestic demand is projected to rise from around 4,000 tons to 8,220 tons annually by 2030.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/can-india-s-rare-earth-industry-challenge-china-s-dominance/a-80191198?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/14 07:29</span>
+    </div>
+
+    
+    <p class="title-ja">なぜルーラ氏はトランプ大統領のG20で習氏、カーニー氏、シェインバウム氏と会談するのか?</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/13/why-is-lula-meeting-xi-carney-and-sheinbaum-at-trumps-g20?traffic_source=rss" target="_blank" rel="noopener">Why is Lula meeting Xi, Carney and Sheinbaum at Trump’s G20?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ブラジルのルイス・イナシオ・ルーラ・ダ・シルバ大統領はフロリダ州マイアミでのG20サミットに到着し、中国の習近平国家主席との会談やカナダ、メキシコとの三者会談が予定されているが、主催者のドナルド・トランプ大統領との対面は予定されていない。</p><p>10月に4期目に当選したルーラ氏は土曜日、ソーシャルメディアのライブストリームで、トランプ大統領を微妙に批判しながらも、カナダとメキシコとの「通商関係を改善したい」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>サミットは月曜日と火曜日にフロリダ州のトランプ大統領のリゾート地ドラルで開催される。</p><p>予定されていた会談の欠如が、象徴的な左派退役軍人指導者と右派米国大統領との間の新たな荒れた関係を引き起こすかどうかは、まだ分からない。</p><p>ルラさんは日曜日にブラジリアを出発し、その日遅くにフロリダに到着した。ブラジル国営通信社アジェンシア・ブラジルによると、彼は水曜日に帰国する予定だという。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Brazilian President Luiz Inacio Lula da Silva has arrived at the G20 summit in Miami, Florida, with a meeting set with China’s Xi Jinping and three-way talks planned with Canada and Mexico, but no scheduled face-to-face with host, United States President Donald Trump.</p><p>Lula, who won a fourth term in October, said in a social media livestream on Saturday that he wants to “improve trade relations” with Canada and Mexico while taking a subtle swipe at Trump.</p><p>The summit runs on Monday and Tuesday at Trump’s Doral resort in Florida.</p><p>Whether the lack of a planned meeting betokens a renewed stormy relationship between the iconic leftist veteran leader and the right-wing US president remains to be seen.</p><p>Lula left Brasilia on Sunday and arrived in Florida later that day. He is due back on Wednesday, according to Brazil’s state news agency, Agencia Brasil.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/13/why-is-lula-meeting-xi-carney-and-sheinbaum-at-trumps-g20?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/14 07:01</span>
+    </div>
+
+    
+    <p class="title-ja">ハイチのホテル オロフソンへの帰還</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/13/nx-s1-6069754-e1/a-return-to-haitis-hotel-oloffson" target="_blank" rel="noopener">A return to Haiti's Hotel Oloffson</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ハイチの象徴的なホテル、オロフソンがギャングの暴力と火災で破壊された後、40年近くホテルを経営していた男が廃墟に戻り、希望の理由を見つけた。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>After gang violence and fire destroyed Haiti's iconic Hotel Oloffson, the man who ran it for nearly four decades returns to the ruins – and finds a reason for hope.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/13/nx-s1-6069754-e1/a-return-to-haitis-hotel-oloffson" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/14 07:01</span>
+    </div>
+
+    
+    <p class="title-ja">グローバリズムの時代は終わった、G20サミットを前にトランプ政権が発言</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/13/nx-s1-6072193/the-era-of-globalism-is-over-says-the-trump-administration-ahead-of-g20-summit" target="_blank" rel="noopener">The era of globalism is over, says the Trump administration ahead of G20 summit</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ政権は今週、大統領所有のゴルフコースで開催されるG20サミットに向けて、アメリカ第一主義の主張を打ち出している。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Trump administration has set an assertive America First tone for the G20 summit this week, being held at the president's own golf course.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/13/nx-s1-6072193/the-era-of-globalism-is-over-says-the-trump-administration-ahead-of-g20-summit" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/13 13:13</span>
+    </div>
+
+    
+    <p class="title-ja">「私の世界は崩壊した」―米国によって中央アフリカ共和国に強制送還されたキューバ人移民</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/videos/cq4gn63p2d35o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">'My world fell apart' - Cuban migrant deported by US to Central African Republic</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ政権のいわゆる第三国強制送還プログラムに基づき、移民は米国から過去に関係のないアフリカ諸国に強制送還されている。</p><p>水曜日、最高裁判所はこの計画に関して双方の口頭弁論を審理し、一部の判事は政策の実施方法に疑問を呈した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>BBCのトム・ベイトマンは、中央アフリカ共和国に強制送還されたキューバ移民に話を聞いた。</p><p>米国によってアフリカに強制送還されたキューバ移民について詳しく読む。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Under the Trump administration's so-called third country deportations programme, migrants have been deported from the US to African countries where they have no previous ties.</p><p>On Wednesday, the Supreme Court heard oral arguments from both sides concerning this programme, with some justices questioning how the policy was being carried out.</p><p>The BBC's Tom Bateman spoke to a Cuban migrant who was deported to Central African Republic.</p><p>Read more on Cuban migrants deported by US to Africa.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/videos/cq4gn63p2d35o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/14 06:59</span>
+    </div>
+
+    
+    <p class="title-ja">ソマリア、35年の休止期間を経て国営航空会社を再開</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/13/somalia-relaunches-its-national-airline-after-a-35-year-hiatus?traffic_source=rss" target="_blank" rel="noopener">Somalia relaunches its national airline after a 35-year hiatus</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ソマリア、35年の休止期間を経て国営航空会社を再開</p><p>ソマリア航空機3機がモガディシュ国際空港に着陸し、内戦による35年間の休止を経て運航を再開した国営航空会社の再開を記念した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Somalia relaunches its national airline after a 35-year hiatus</p><p>Three Somali aircraft have landed at Mogadishu’s international airport to mark the relaunch of the national airline, which has resumed operations after a 35-year hiatus caused by the country’s civil war.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/13/somalia-relaunches-its-national-airline-after-a-35-year-hiatus?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="other">その他・国際</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/14 09:50</span>
+    </div>
+
+    
+    <p class="title-ja">民主党、2028年大統領大会の候補地としてフィラデルフィアを発表</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/14/democrats-announce-philadelphia-as-pick-for-2028-presidential-convention?traffic_source=rss" target="_blank" rel="noopener">Democrats announce Philadelphia as pick for 2028 presidential convention</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>民主党全国委員会（DNC）は、2028年の大統領選挙に先立ち、次回の全国大会をペンシルベニア州フィラデルフィアで開催すると発表した。</p><p>DNC議長のケン・マーティンは日曜の声明で、1776年の独立宣言と1787年の憲法調印の地として、米国の歴史におけるフィラデルフィアの重要性を挙げた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「250年以上前、アメリカの実験がこの街に根付いた」とマーティンは書いた。</p><p>「今、民主党は独立記念館からわずか数マイルの場所に集まり、次期大統領と副大統領を指名し、この国の次の章を書き上げることになる。」</p><p>ジョージア州アトランタなど、他のいくつかの都市も検討されました。マサチューセッツ州ボストン。イリノイ州シカゴ。そしてコロラド州デンバー。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Democratic National Committee (DNC) has announced that its next national convention will be held in Philadelphia, Pennsylvania, ahead of the 2028 presidential race.</p><p>In a statement on Sunday, DNC chair Ken Martin cited Philadelphia’s importance to United States history as the site of the signing of the Declaration of Independence in 1776 and the Constitution in 1787.</p><p>“More than 250 years ago, the American experiment took root in this city,” Martin wrote.</p><p>“Now, Democrats will gather just miles from Independence Hall to nominate our next president and vice president, and write the next chapter of our nation.”</p><p>Several other cities were considered, including Atlanta, Georgia; Boston, Massachusetts; Chicago, Illinois; and Denver, Colorado.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/14/democrats-announce-philadelphia-as-pick-for-2028-presidential-convention?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-14";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
