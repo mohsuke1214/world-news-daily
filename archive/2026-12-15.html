@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月15日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/15 16:02</span>
+    </div>
+
+    
+    <p class="title-ja">技術的なインシデントにより、FRANCE 24 の放送とデジタル プラットフォームが混乱</p>
+    <p class="title-en"><a href="https://www.france24.com/en/france/20261215-a-technical-incident-is-disrupting-france-24-broadcasts-and-digital-platforms" target="_blank" rel="noopener">A technical incident disrupts FRANCE 24's broadcasts and digital platforms</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>現在、技術的なインシデントが FRANCE 24 の放送とデジタル プラットフォームに影響を与えています。ご不便をおかけして申し訳ございませんが、できるだけ早く通常のプログラムを再開いたします。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A technical incident is currently affecting FRANCE 24's broadcasts and digital platforms. We apologise for any inconvenience caused and will resume our normal programming as soon as possible.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/france/20261215-a-technical-incident-is-disrupting-france-24-broadcasts-and-digital-platforms" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/15 14:57</span>
+    </div>
+
+    
+    <p class="title-ja">G20サミットが開幕、ウクライナ戦争と国際貿易で首脳の意見が分かれる</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/15/g20-summit-opens-with-leaders-divided-on-ukraine-war-international-trade?traffic_source=rss" target="_blank" rel="noopener">G20 summit opens with leaders divided on Ukraine war, international trade</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>貿易、ロシアのウクライナ戦争、人工知能の規制をめぐる激しい意見の相違が、年次20カ国・地域（G20）首脳会議の初日を迎えた。</p><p>月曜日の開会セッションは3時間以上続き、今年の議長国であるドナルド・トランプ米大統領が外交関係や国際貿易の再構築に向けて他の指導者との関係を活用しようとする中、世界の新興国と主要国の利害が異なることが浮き彫りとなった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領は開会式の冒頭、「今は全世界にとって信じられないほどのチャンスと変革の時だ」と述べた。</p><p>「この部屋にいる国々は、驚くべき繁栄と平和の未来を築く力を持っています。」</p><p>しかし、各部門の解毒剤、そして経済成長の原動力が規制緩和、保護貿易主義、サプライチェーンの安定、あるいは世界的な紛争の終結によるものなのかについては、指導者らは異なる意見を示した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Sharp differences over trade, Russia’s war in Ukraine and the regulation of artificial intelligence marked the first day of the annual Group of 20 (G20) summit .</p><p>The opening session on Monday, which lasted more than three hours, underscored the divergent interests of the world’s emerging and major economies as US President Donald Trump, this year’s host, seeks to leverage his ties with other leaders to reshape diplomatic relations and international trade.</p><p>“This is a time of incredible opportunity and transformation for the entire world,” Trump said as he kicked off the opening session.</p><p>“The nations in this room have it in their power to build a future of amazing prosperity and peace.”</p><p>But leaders offered differing opinions on whether the antidote to their divisions – and the fuel to seed economic growth – comes from deregulation, trade protectionism, supply chain stability or ending global conflicts.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/15/g20-summit-opens-with-leaders-divided-on-ukraine-war-international-trade?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/15 13:15</span>
+    </div>
+
+    
+    <p class="title-ja">プーチン大統領がG20で演説後、トランプ大統領、ウクライナ戦争終結には「タンゴは2人でできる」と発言</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c5y4jzjxy7wko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Trump says 'it takes two to tango' to end war in Ukraine after Putin addresses G20</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、G20サミットでのロシアのウラジーミル・プーチン大統領への批判に反発し、ウクライナ戦争終結には「タンゴは2人でできる」と述べた。</p><p>トランプ大統領はマイアミで記者団に対し、「タンゴには2人が必要だ…ゼレンスキー大統領も招集しなければならない。彼もそれに取り組まなければならない」と語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>欧州の指導者たちは批判の矛先をプーチン大統領に向けた。英国のアンディ・バーナム首相は、自分こそが「今すぐ殺害を終わらせることができる一人の人物」であると述べた。</p><p>ビデオリンクを通じて出演したロシア大統領は、ロシアがウクライナに侵攻したことを否定した。</p><p>出席には招待されなかったウクライナのヴォロディミル・ゼレンスキー氏は、「世界から、そして何よりもまず米国からの圧力」だけが紛争を終わらせることができると述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump has said "it takes two to tango" to end the Ukraine war, pushing back against criticism of Russian President Vladimir Putin at the G20 summit.</p><p>Speaking to reporters in Miami, Trump said: "Well, it takes two to tango... you have to get President Zelensky also. He has to work on it also."</p><p>European leaders aimed their criticism at Putin. UK Prime Minister Andy Burnham said he was the "one person who could end the killing now".</p><p>The Russian president, who was appearing via video link, denied Russia had invaded Ukraine.</p><p>Ukraine's Volodymyr Zelensky, who wasn't invited to attend, said only "pressure from the world, and first and foremost from America" can end the conflict.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c5y4jzjxy7wko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/14 14:25</span>
+    </div>
+
+    
+    <p class="title-ja">ドイツの厳格な臓器提供規則が患者を待たせる仕組み</p>
+    <p class="title-en"><a href="https://www.dw.com/en/how-germany-s-strict-organ-donation-rules-leave-patients-waiting/a-80210147?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">How Germany's strict organ donation rules leave patients waiting</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ラルフ・ジェシュケさんは4月にベルリンのシャリテ病院に空輸された。彼は重篤な脳出血を患っていた。 73歳のこの老人は延命措置なしでは生きていくことができないことがすぐに明らかになった。</p><p>ジェシュケさんは、脳に重度の損傷があり、人工呼吸だけで生き残ることができる意識不明の状態で生きることを望んでいませんでした。彼は事前指示書、つまりリビングウィルを用意していた。そこには死後に臓器を提供したいと明記されていた。しかし、必要な基準を満たしていなかったため、実行できませんでした。ドイツでは、脳死で死亡した場合にのみ臓器提供が可能です。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼の物語は映画「Organspende. Was fehlt」（「臓器提供：失われたもの」）の主題となっている。シャリテ病院の心臓クリニックである DHZC は、ドイツでは依然として禁止されている臓器提供の一種、つまり循環器死亡後の提供についての意識を高めるためにこのドキュメンタリーを制作しました。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ralf Jeschke was airlifted to the Charite hospital in Berlin in April. He had suffered a serious cerebral hemorrhage. It soon became clear that the 73-year-old would be unable to survive without life-sustaining measures.</p><p>Jeschke didn't want to live an unconscious existence with severe brain damage, enabled to survive only by artificial respiration. He had prepared an advance directive, or living will. It clearly stated that he wished to donate his organs after death. But he wasn't able to do this, because he didn't meet the necessary criteria. In Germany, organ donation is only possible if the person has died a brain death.</p><p>His story is the subject of the film "Organspende. Was fehlt" ("Organ Donation: What's Missing"). The heart clinic at the Charite hospital, the DHZC, made the documentary to raise awareness of a type of organ donation that is still prohibited in Germany, namely donation after circulatory death .</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/how-germany-s-strict-organ-donation-rules-leave-patients-waiting/a-80210147?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/15 13:05</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル軍、占領下のヨルダン川西岸でアルジャジーラ特派員を逮捕</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/15/israeli-forces-arrest-al-jazeera-correspondent-in-occupied-west-bank?traffic_source=rss" target="_blank" rel="noopener">Israeli forces arrest Al Jazeera correspondent in occupied West Bank</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエル軍は、占領下のヨルダン川西岸のトゥルカレム北東のイラールでアルジャジーラ特派員のライス・ジャール氏を拘束した。</p><p>占領下のパレスチナ領土のアルジャジーラ特派員は、逮捕はヨルダン川西岸北部にあるジャール氏の自宅で行われたと報じた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>イスラエル軍は逮捕の理由を明らかにしておらず、軍はジャール氏が何らかの罪に問われているかどうかについて直ちにコメントしていない。</p><p>ジャールさんの妻はアルジャジーラに対し、イスラエル軍が火曜日早朝に家を襲撃し、特派員を暴行し、手錠をかけ、携帯電話を押収した後、非公開の場所に連行したと語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israeli forces have detained Al Jazeera correspondent Laith Jaar in Illar, northeast of Tulkarem in the occupied West Bank.</p><p>Al Jazeera correspondents in the occupied Palestinian territory reported that the arrest took place at Jaar’s home in the northern West Bank.</p><p>Israeli forces did not provide a reason for the arrest, and the military had no immediate comment on whether Jaar was facing any charges.</p><p>Jaar’s wife told Al Jazeera that Israeli troops raided the house early on Tuesday, assaulted the correspondent, handcuffed him and seized his mobile phone before taking him to an undisclosed location.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/15/israeli-forces-arrest-al-jazeera-correspondent-in-occupied-west-bank?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/15 05:14</span>
+    </div>
+
+    
+    <p class="title-ja">🔴 モロッコ、ジネブ・ベンタヒラ氏を史上初の駐イスラエル大使に任命</p>
+    <p class="title-en"><a href="https://www.france24.com/en/africa/20261214-morocco-king-appoints-zineb-bentahila-first-ever-envoy-israel" target="_blank" rel="noopener">🔴 Morocco appoints Zineb Bentahila as first ever ambassador to Israel</a></p>
+    
+
+    
+
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/africa/20261214-morocco-king-appoints-zineb-bentahila-first-ever-envoy-israel" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/15 01:03</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルの新内閣、2023年10月7日の攻撃に関する調査を承認</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm930evq1nv1o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Israel's new cabinet approves inquiry into 7 October 2023 attack</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルの新政府は、2023年10月7日のハマス主導の攻撃に対する最高レベルの調査の設置を全会一致で承認した。</p><p>ガディ・アイゼンコット首相は、内閣が「過去に対する責任を負っている」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>州調査委員会は、約1,200人が殺害され、251人が人質となったガザからの前例のない国境越え攻撃に先立つ10年間の政治的・安全保障上の失敗と、それが引き起こした戦争中に何が起こったのかを調査する予定である。</p><p>ベンヤミン・ネタニヤフ元首相は同委員会を「ごまかし」と呼んだ。同氏は、最高裁判所指導者らが同氏に不利な委員会を結成するだろうと主張し、同委員会の設置に激しく反対していた。</p><p>しかし、この内閣の決定は、3年前に殺害された人々の家族、元人質、その他多くのイスラエル人によって歓迎された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israel's new government has unanimously approved the establishment of the highest level of inquiry into the Hamas-led attack on 7 October 2023.</p><p>Prime Minister Gadi Eisenkot said his cabinet was "taking responsibility for our past".</p><p>The state commission of inquiry will look at the political and security failures in the decade preceding the unprecedented cross-border attack from Gaza, when about 1,200 people were killed and 251 were taken hostage, as well as what happened during the war it triggered.</p><p>Former Prime Minister Benjamin Netanyahu called the commission a "whitewash". He had vehemently opposed establishing one, arguing the Supreme Court's leaders would form a panel biased against him.</p><p>But the cabinet's decision was welcomed by families of those killed three years ago, former hostages and many others in Israel.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm930evq1nv1o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/14 21:42</span>
+    </div>
+
+    
+    <p class="title-ja">ネタニヤフ首相と決別、イスラエル新政府は10月7日に調査を開始</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/14/nx-s1-6078064/israels-new-govt-oct-7-inquiry" target="_blank" rel="noopener">Breaking with Netanyahu, Israel's new government launches Oct. 7 inquiry</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2025年10月8日に同国が攻撃から2周年を迎えた翌日、2023年10月7日にイスラエルとガザの境界付近で行われたハマス主導の攻撃で損傷した車両が展示されているトゥクマのコミュニティにある記念碑を訪れる兵士たち。オハド・ツウィゲンバーグ/AP キャプションを隠す</p><p>テルアビブ、イスラエル — イスラエルの新政府は月曜、2023年10月7日のハマス主導の攻撃につながる失敗を調査するため、独立した国家調査委員会の設置を承認した。その奇襲攻撃で武装勢力はイスラエル国内で約1,200人を殺害し、ガザでは250人の人質を取り、ユダヤ人に対するホロコースト以来最悪の死者数を記録した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>諜報活動と治安の失敗が大規模であるにもかかわらず、ベンヤミン・ネタニヤフ元首相は長年にわたり、元最高裁判事が伝統的に率いる独立機関である国家調査委員会の設立を拒否してきた。彼は裁判所の判事が彼と彼の政府に対して偏見を持っていると主張していた。</p><p>しかし、ネタニヤフ首相の後任としてイスラエル首相となったガディ・アイゼンコット氏によって最終的に承認された新たに承認された調査は、2014年に遡る外交、軍事、情報機関の決定を対象とする任務を負うことになる。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Soldiers visit the memorial site in the community of Tkuma, displaying vehicles damaged during the Hamas-led attack on Oct. 7, 2023, near the Israel-Gaza border, a day after the country marked the second anniversary of the attack, Oct, 8, 2025. Ohad Zwigenberg/AP hide caption</p><p>TEL AVIV, Israel — Israel's new government approved the establishment of an independent state commission of inquiry on Monday to investigate the failures leading up to the Hamas-led attack on Oct. 7, 2023. During that surprise assault militants killed about 1,200 people in Israel and took 250 hostages into Gaza, marking the deadliest attack on Jews since the Holocaust.</p><p>Despite the scale of the intelligence and security failure, former Prime Minister Benjamin Netanyahu had for years refused to form a state commission of inquiry, an independent body traditionally led by a retired Supreme Court justice. He had argued the court's justices were biased against him and his government.</p><p>But the newly approved inquiry, finalized by Netanyahu's successor as Israel's premier, Gadi Eisenkot, will have a mandate that covers diplomatic, military, and intelligence decisions dating back to 2014.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/14/nx-s1-6078064/israels-new-govt-oct-7-inquiry" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/15 15:36</span>
+    </div>
+
+    
+    <p class="title-ja">モイーズ・クアメとレイトン・ヒューイットの息子クルーズが全豪オープンのワイルドカードを手渡した</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/sports/2026/12/15/moise-kouame-and-lleyton-hewitts-son-cruz-handed-australian-open-wildcards?traffic_source=rss" target="_blank" rel="noopener">Moise Kouame and Lleyton Hewitt’s son Cruz handed Australian Open wildcards</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>元世界ランキング1位のレイトン・ヒューイットの10代の息子であるクルーズ・ヒューイットに、全豪オープンとグランドスラム本戦デビュー戦のワイルドカードが与えられた。</p><p>ヒューイットは、火曜日に2027年のテニスメジャー開幕戦のチケットを与えられた5人の選手のうちの1人として、フランスのモイーズ・クアメに加わる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>フランスの世界ランキング124位のクララ・ブレル、オーストラリア人のアレクセイ・ポピリンとストーム・ハンターは、1月17日から31日まで開催されるメルボルン・パーク・トーナメントの本戦からスタートする。</p><p>主催者はまだ男子にはあと2枚、女子にはあと3枚のワイルドカードを用意しており、出場に興味を示していると伝えられているニック・キリオスやセリーナ・ウィリアムズらにも扉は開かれている。</p><p>ヒューイットは昨年、メルボルン・パークでの予選1回戦で敗れたが、ウィンブルドン・ジュニア決勝に進出し、ATPツアー初勝利を収める躍進のシーズンを経て報われた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Cruz Hewitt, the teenage son of former world number one Lleyton Hewitt, has been handed a wildcard for the Australian Open and his Grand Slam main draw debut.</p><p>Hewitt joins France’s Moise Kouame as one of the five players given their tickets on Tuesday for the opening tennis major of 2027.</p><p>French world number 124, Clara Burel, as well as Australians Alexei Popyrin and Storm Hunter will start the main round of the January 17-31 Melbourne Park tournament.</p><p>Organisers still have two more men’s wildcards and three more women’s to dish out, leaving the door open for the likes of Nick Kyrgios and Serena Williams, who have reportedly expressed interest in playing.</p><p>Hewitt lost in the first round of qualifying at Melbourne Park last year but was rewarded after a breakthrough season in which he reached the Wimbledon junior final and scored his first wins on the ATP Tour.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/sports/2026/12/15/moise-kouame-and-lleyton-hewitts-son-cruz-handed-australian-open-wildcards?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/15 13:09</span>
+    </div>
+
+    
+    <p class="title-ja">G20首脳、トランプ大統領と習氏の夕食会を前にAIリスクに取り組む</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261215-g20-leaders-to-tackle-ai-risks-ahead-of-trump-xi-dinner" target="_blank" rel="noopener">G20 leaders to tackle AI risks ahead of Trump-Xi dinner</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は火曜日、マイアミ近くでG20サミットが閉幕するのに合わせて、一部の大統領からより強力な保護策を求める声にもかかわらず、世界の指導者たちに軽度のAI規制について売り込もうとするだろう。その後、米国大統領は中国の習近平国家主席と夕食を共にする予定で、1月10日に貿易停戦が切れるまで1カ月を切った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump will try to sell world leaders on light AI regulation on Tuesday as the G20 summit near Miami wraps up, despite calls from several of his counterparts for stronger safeguards. The US president will then dine with China's Xi Jinping, less than a month before their trade truce runs out on January 10.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261215-g20-leaders-to-tackle-ai-risks-ahead-of-trump-xi-dinner" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/15 13:05</span>
+    </div>
+
+    
+    <p class="title-ja">米国はG20でベトナムおよびインドと貿易協定に署名</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm62pex2d7q0o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">US signs trade deals with Vietnam and India at G20</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、マイアミで開催されるG20サミットに合わせて、インドおよびベトナムとの暫定貿易協定を発表した。</p><p>署名ではインドとの協定の詳細はほとんど明らかにされなかったが、トランプ大統領は、インドによるボーイングの新型航空機購入も含まれており、協定は「少なくとも5000億ドル」の価値があると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領はベトナムとの協定に署名し、米国のほとんどの輸出品に対するベトナムの関税を撤廃し、両国の関係を深めると述べた。この協定には、ベトナムによる米国農産物やボーイング航空機の購入も含まれている。</p><p>トランプ大統領は、関税が35％に達する可能性があると先月警告したことを受け、米国政府がベトナム製品に課す予定の関税率については明らかにしなかった。</p><p>トランプ政権は以前、両国が貿易協定を結んだ場合には20％の関税を課すことを勧告していた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump has announced interim trade agreements with India and Vietnam on the sidelines of the G20 summit in Miami.</p><p>Few details of the deal with India were released at the signing, but Trump said it was worth "at least $500 billion", and included Indian purchases of new Boeing aircraft.</p><p>Signing the deal with Vietnam, Trump said it would eliminate Vietnamese tariffs on most US exports and deepen ties between the two countries. The deal also includes Vietnamese purchases of US agricultural products and Boeing aircraft.</p><p>Trump did not specify the tariff rate Washington intends to impose on Vietnamese goods, following last month's warning that duties could reach 35%.</p><p>The Trump administration had previously recommended a 20% tariff if the two countries struck a trade deal.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm62pex2d7q0o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/14 23:30</span>
+    </div>
+
+    
+    <p class="title-ja">インドの若手トレーダーたちは一攫千金と大きなリスクに賭けている</p>
+    <p class="title-en"><a href="https://www.dw.com/en/india-s-young-traders-are-betting-on-quick-money-big-risks/a-80220044?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">India's young traders are betting on quick money, big risks</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>20歳のトレーダー、シヴァンシュ・スリバスタヴァさんは、ある日授業中に座っていたとき、時計の針がこれ以上遅くなることはなかった。</p><p>「朝にポジションを取って、授業中はなんとかなるだろうと思った。でも、先生は厳しすぎた。携帯の電源を切るように言われた」と彼はDWに語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>授業が終わるまでに、スリバスタヴァさんは15,000ルピー（151ユーロ、163ドル）を失い、トレードを始めて以来最大の損失となった。</p><p>彼は、インドの先物・オプション取引（F&O）の領域を試している若いインド人の一人です。</p><p>しかし、祖母が作ってくれた定期預金と、その後の学術賞の資金を使って16歳でトレードを始めた彼としては、かなり抑制されている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>For 20-year-old trader Shivansh Srivastava, the clock couldn't tick any slower as he sat in class one day.</p><p>"I took a position in the morning and thought I would manage it during class. But the teacher was too strict. She made me turn off my phone," he told DW.</p><p>By the time class was over, Srivastava had lost 15,000 rupees (€151, $163), his biggest loss since he started trading.</p><p>He is one of the young Indians testing the waters of futures and options (F&O) trading in India.</p><p>However, for someone who started trading at 16, using money from a fixed deposit his grandmother had made for him and later from an academic award, he is quite restrained.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/india-s-young-traders-are-betting-on-quick-money-big-risks/a-80220044?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/15 15:25</span>
+    </div>
+
+    
+    <p class="title-ja">マムダニ氏、地下鉄殺人事件で無罪を主張後正義を誓う</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/15/mamdani-vows-justice-after-not-guilty-plea-in-subway-killing?traffic_source=rss" target="_blank" rel="noopener">Mamdani vows justice after not guilty plea in subway killing</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>マムダニ氏、地下鉄殺人事件で無罪を主張後正義を誓う</p><p>ニューヨーク市のゾーラン・マムダニ市長は、ブルックリンの地下鉄で撲殺された中国人移民に対して正義を追求すると約束した。 17歳の少年が、ジエ・ツァイ・リャンさん殺害について無罪を主張した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Mamdani vows justice after not guilty plea in subway killing</p><p>New York City Mayor Zohran Mamdani has pledged to pursue justice for the Chinese migrant who was beaten to death on a Brooklyn subway. A 17-year-old has pleaded not guilty to murdering Jie Cai Liang in the attack.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/15/mamdani-vows-justice-after-not-guilty-plea-in-subway-killing?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/15 12:05</span>
+    </div>
+
+    
+    <p class="title-ja">ベネズエラのロドリゲス氏、大規模な恩赦推進で1,200人を恩赦</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261215-venezuela-rodriguez-pardons-1200-people-in-major-amnesty-push" target="_blank" rel="noopener">Venezuela’s Rodriguez pardons 1,200 people in major amnesty push</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ベネズエラのデルシー・ロドリゲス暫定大統領は月曜日、同国史上最大の恩赦と称し、拘束中の数百人を含む約1,200人を恩赦した。この動きは、ニコラス・マドゥロ大統領の追放を受け、ワシントンがカラカスに政治犯の釈放を圧力をかけている中で行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Venezuela’s interim President Delcy Rodriguez pardoned about 1,200 people on Monday, including hundreds held in custody, in what she called the largest amnesty in the country’s history. The move comes as Washington presses Caracas to release political prisoners following the ousting of Nicolas Maduro.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261215-venezuela-rodriguez-pardons-1200-people-in-major-amnesty-push" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/15 11:06</span>
+    </div>
+
+    
+    <p class="title-ja">判事、元FBI長官ジェームズ・コミー氏に対する機密漏洩事件を棄却</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c893rvrl5n29o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Judge throws out classified leak case against former FBI boss James Comey</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国の判事は、ジェームズ・コミー元FBI長官が国防情報をメディアに漏洩したとして告発した刑事訴訟を棄却した。</p><p>米国地方判事のトレバー・マクファデン氏は月曜日、手続き上および法定上の理由からこの訴訟を棄却し、司法省（DOJ）が起訴までの10年の期限を怠ったとの判決を下した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>10月に起こされたこの訴訟は、トランプ政権が長年大統領を批判してきたコミー氏を刑事告訴する動きを見せたのは3回目となる。</p><p>トランプ大統領は判事の決定は「非常に不公平」だとし、再び訴訟を起こすと述べた。一方、コミー氏の弁護士は、容疑は「軽薄」で「復讐的」だと述べた。</p><p>元FBI長官ジェームズ・コミー氏、3度目の連邦起訴に直面</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A US judge has dismissed a criminal case accusing former FBI Director James Comey of leaking national defence information to a media outlet.</p><p>US District Judge Trevor McFadden on Monday rejected the case on procedural and statutory grounds, ruling that the Department of Justice (DOJ) had missed a 10-year deadline to bring an indictment.</p><p>The case, brought in October, marked the third time the Trump administration moved to bring criminal charges against Comey, a longtime critic of the president.</p><p>Trump called the judge's decision "very unfair" and said the case would be filed again. Comey's lawyers meanwhile said the charges were "frivolous" and "vindictive".</p><p>Ex-FBI chief James Comey faces federal charges for third time</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c893rvrl5n29o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/15 06:34</span>
+    </div>
+
+    
+    <p class="title-ja">ブラジル：アマゾン先住民族の指導者ラオニ・メトゥクティレ氏死去</p>
+    <p class="title-en"><a href="https://www.dw.com/en/brazil-indigenous-amazonian-leader-raoni-metuktire-dies/a-80224308?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Brazil: Indigenous Amazonian leader Raoni Metuktire dies</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アマゾンの熱帯雨林に残る数千人のカヤポ族の一人であるブラジル人の酋長ラオニ氏が推定94歳で死去したと、同氏の名を冠した研究所が月曜日に発表した。</p><p>ラオニ・メトゥクティレさんはがんの診断を受けて緩和ケアを受けており、週末に一連の生命を脅かす症状を訴えて入院した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>大きな木製のリッププレートと羽毛の頭飾りでわかる彼は、アマゾン熱帯雨林保護の精力的な擁護者として知られ、しばしばブラジル政府と違法伐採者や鉱山労働者の両方にとって厄介な存在でした。</p><p>ブラジルのルイス・イナシオ・“ルーラ”・ダ・シルバ大統領は、すぐにオンラインでラオニ氏に敬意を表した。</p><p>「ラオニ・メトゥクティレは巨人であり、環境と自然と調和して暮らす人々を守る先頭に立った声だった」とルーラさんはオンラインで書き、彼の活動は国境を越えて世界を動かした、と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Brazilian chief Raoni, one of the several thousand remaining Kayapo people in the Amazon rainforest , has died at an estimated age of 94, the institute bearing his name announced on Monday.</p><p>Raoni Metuktire had been receiving palliative care after a cancer diagnosis and was hospitalized with a series of life-threatening complaints over the weekend.</p><p>Recognizable by his large wooden lip plate and feather headdress, he was known as a tireless advocate of Amazon rainforest preservation and often a thorn in the side both of Brazilian governments and of illegal loggers and miners.</p><p>Brazilian President Luiz Inacio "Lula" da Silva quickly paid tribute to Raoni online.</p><p>"Raoni Metuktire was a giant, a leading voice in defense of the environment and of peoples who live in harmony with nature," Lula wrote online, saying his activism had crossed borders and moved the world.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/brazil-indigenous-amazonian-leader-raoni-metuktire-dies/a-80224308?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/15 06:19</span>
+    </div>
+
+    
+    <p class="title-ja">EU、コンゴ民主共和国の鉱物密売をめぐりルワンダ鉱山トップCEOを制裁</p>
+    <p class="title-en"><a href="https://www.france24.com/en/eu-sanctions-top-rwandan-mining-ceo-over-drc-mineral-trafficking" target="_blank" rel="noopener">EU sanctions top Rwandan mining CEO over DRC mineral trafficking</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>今夜の号では、ルワンダの鉱山委員会の責任者が、コンゴ民主共和国の反政府勢力占領地域から密輸された鉱物の取引をめぐるEUの制裁に見舞われている。また、UNESCO と Google は、クリエイターが責任を持って AI を使用できるようにするための、初のツールキットと呼ばれるものを発表しました。そして今週末には、平和のメッセージとエボラ出血熱との戦いに関する意識向上の取り組みを組み合わせたキブ・ファッション・ウィークが開催された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In tonight's edition, the head of Rwanda's mines board is hit by EU sanctions ​over the trade in minerals trafficked from rebel-occupied areas of DRC. Also, UNESCO and Google have put out what they call the first toolkit to help creators use AI responsibly. And the Kivu Fashion Week took place this weekend, combining messages of peace with awareness-raising efforts regarding the fight against Ebola.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/eu-sanctions-top-rwandan-mining-ceo-over-drc-mineral-trafficking" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/15 00:12</span>
+    </div>
+
+    
+    <p class="title-ja">対話に勇気が必要なとき: タンザニアの DW</p>
+    <p class="title-en"><a href="https://www.dw.com/en/when-dialogue-takes-courage-dw-in-tanzania/a-80198269?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">When dialogue takes courage: DW in Tanzania</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アフリカや世界中で、人々は慣れ親しんだ意見や立場のサイロに引きこもり、真の対話や交流のためのスペースがほとんど残されていません。 Our capacity to listen to others and find merit in various sides to an argument appears to become a lost skill.</p><p>DW は、言論の自由の力と重要性を奨励しながら、パートナーと力を合わせて、特に若い視聴者に健全な議論の原動力を取り戻すことで、この傾向と闘おうとしています。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ナイジェリアのラゴス大学での初演に続き、新形式の「コンヴィンス・ミー」は最近、タンザニアのムワンザ市で地元メディアパートナーのスターTVと提携し、討論番組の最新エピソードをスワヒリ語で共同制作した。</p><p>「77 パーセント街頭討論」を発展させたこのプログラムは、特に緊張した社会環境において、公開対話のためのスペースを作り出すことを目的としています。</p><p>「Convince Me」は、政治から社会規範に至るまで、タブーなテーマや物議を醸すテーマを含め、あらゆる角度から不快な問題を取り上げようとしています。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In Africa and throughout the world, people are retreating into the silos of their familiar opinions and positions, leaving little space for genuine dialogue and exchange. Our capacity to listen to others and find merit in various sides to an argument appears to become a lost skill.</p><p>DW seeks to fight this trend, joining forces with partners to bring back the dynamics of a healthy discussion, especially to young audiences, whilst encouraging the power and the importance of free speech .</p><p>Following its premiere at the University of Lagos in Nigeria, the new format "Convince Me" recently teamed up with local media partner Star TV in the Tanzanian city of Mwanza to co-produce the latest episode of the debate show — and in Kiswahili.</p><p>An evolution of "The 77 Percent Street Debate," the program intends to create space for public dialogue, particularly in tense social environments.</p><p>From politics to social norms, "Convince Me" seeks to look at uncomfortable matters from all angles, inclusing taboo subject and controversial themes.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/when-dialogue-takes-courage-dw-in-tanzania/a-80198269?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-15";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
