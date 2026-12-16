@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月16日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/16 12:24</span>
+    </div>
+
+    
+    <p class="title-ja">アルジェリアのオリンピックチャンピオンイマネ・ケリフがプロボクシング初戦で勝利</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/sports/2026/12/16/algerias-olympic-champion-imane-khelif-wins-first-professional-boxing-bout?traffic_source=rss" target="_blank" rel="noopener">Algeria’s Olympic champion Imane Khelif wins first professional boxing bout</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アルジェリア人ボクサーのイマネ・ケリフは、2年前に性別による出場資格をめぐる争いのさなかフランスの首都でウェルター級のオリンピックタイトルを獲得して以来、初めての試合でパリでフランスのエルサ・ヘマトを破り、リングへの復帰に成功した。</p><p>27歳の彼女は火曜日、プロデビュー戦として約1,200人の騒々しい観衆の前で、最終第6ラウンド2分間でヘマトにテクニカルノックアウト勝利を収めた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「過去2年間、とても苦しんできたので、これは夢です」とケリフさんは語った。 「今、論争は私の背後にあり、私はポジティブな面だけを見ています。」</p><p>「自分のパフォーマンスにはとても満足しています。2年間公式戦に出場していなかったので、このようなパフォーマンスを出せたことは私にとってモチベーションになります。」</p><p>ケリフは当初、オランダのクラリダ・サラビアと対戦する予定だったが、オランダ人ボクサーが管理上の理由で辞退し、44歳のヘマトが代役を務めることになった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Algerian boxer Imane Khelif has made a successful comeback to the ring, beating France’s Elsa Hemat in Paris in her first bout since winning the welterweight Olympic title in the French capital two years ago amid a gender eligibility dispute.</p><p>The 27-year-old secured a technical knockout victory over Hemat on Tuesday in the sixth and final two-minute round in front of a raucous crowd of around 1,200 people in her professional debut.</p><p>“It’s a dream, because I suffered a lot for the past two years,” Khelif said. “Now, the controversy is behind me, I’m only looking at the positive.”</p><p>“I am very happy with my performance. After two years without an official competition, putting in a performance like that is a motivation for me.”</p><p>Khelif had originally been scheduled to face Clarida Sarabia of the Netherlands, but the Dutch boxer withdrew for administrative reasons, leaving the 44-year-old Hemat to step in.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/sports/2026/12/16/algerias-olympic-champion-imane-khelif-wins-first-professional-boxing-bout?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/16 11:34</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、プーチン大統領は合意を望んでいるがゼレンスキー大統領は合意していないと述べ、G20サミットを閉会</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqkgr5yeze9po?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Trump closes G20 summit saying Putin wants a deal, but Zelensky does not</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、ウクライナ戦争を巡り米国とその同盟国との間で激しい意見の対立が見られたG20サミットを締めくくった際、ロシアのウラジーミル・プーチンとの関係を前向きなものとして擁護した。</p><p>マイアミのゴルフリゾートでの２日間の集会の終わりにトランプ大統領は記者団に対し、プーチン大統領は合意を望んでいるが、ウクライナのウォロディミル・ゼレンスキー大統領は合意を望んでいない、と信じていると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>世界最大の経済大国20カ国の指導者と16のゲスト国の代表がサミットに集まり、貿易、エネルギー、AIをめぐる戦いなどさまざまな問題について話し合った。</p><p>G20議長国は現在英国に移っており、来年11月にマンチェスターでサミットが開催される。アンディ・バーナム首相はこれを「英国にとって誇りに思う瞬間」と述べた。</p><p>今年のサミットを形作った重要な問題のいくつかを以下に挙げます。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump has defended his relationship with Russia's Vladimir Putin as a positive, as he wrapped up the G20 summit marked by sharp divisions between Washington and its allies over the war in Ukraine.</p><p>Speaking to reporters at the end of the two-day gathering at his golf resort in Miami, Trump said he believed Putin wanted a deal, while Ukraine's President Volodymyr Zelensky did not.</p><p>Leaders from 20 of the world's largest economies, alongside representatives from 16 guest nations, gathered for the summit to discuss a range of issues, including trade, energy and the battle over AI.</p><p>The G20 presidency now passes to Britain, which will host next year's summit in Manchester in November. Prime Minister Andy Burnham described it as a "proud moment for the UK".</p><p>Here are some of the the key issues that shaped this year's summit.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqkgr5yeze9po?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/16 08:02</span>
+    </div>
+
+    
+    <p class="title-ja">ライブ：トランプ大統領がゼレンスキー氏の辞任を促す中、ロシアのミサイル攻撃でウクライナで7人死亡</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261215-live-russian-missile-attack-kills-7-in-ukraine-as-trump-encourages-zelensky-to-step-down" target="_blank" rel="noopener">Live: Russian missile attack kills 7 in Ukraine as Trump encourages Zelensky to step down</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシア軍は火曜日の夜、ウクライナの首都キエフをミサイルで攻撃し、少なくとも7人が死亡、10人が負傷した。フロリダでのG20サミットの傍らで、ドナルド・トランプ米大統領は、ロシアとの戦争を終わらせるのに役立つのであれば、ウクライナの指導者ヴォロディミル・ゼレンスキーに対し、撤退するよう促した。最新の更新情報については、ライブブログをフォローしてください。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian ​forces struck the Ukrainian capital Kyiv with missiles on Tuesday evening, killing at least 7 people and injuring 10. On the sidelines of the G20 summit in Florida, US President Donald Trump encouraged Ukraine's leader, Volodymyr Zelensky, to step aside if it would help end the war with Russia. Follow our liveblog for the latest updates.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261215-live-russian-missile-attack-kills-7-in-ukraine-as-trump-encourages-zelensky-to-step-down" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/16 07:06</span>
+    </div>
+
+    
+    <p class="title-ja">ドイツ：AfDの成功で民主主義が試される</p>
+    <p class="title-en"><a href="https://www.dw.com/en/germany-success-of-afd-puts-democracy-to-the-test/a-80229498?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Germany: Success of AfD puts democracy to the test</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドイツのための選択肢（AfD）党のウルリッヒ・ジークムント氏が第二次世界大戦後初めてドイツ州政府を率いる極右政治家になって以来、最近の出来事をドイツ政治の転換点と見る人が多い。</p><p>ジークムント氏は9月にザクセン・アンハルト州で州票の44％近くを獲得して相対多数を獲得し、先週同州首相に選出された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかし、ドイツ国内情報機関（Bundesverfassungsschutz）は、ポピュリスト政党の支部を民主主義への脅威として分類しているが、同党はこの指定を拒否している。</p><p>一方、支持者らは、AfD が過激派組織のレッテルを貼られるのは遠くないという AfD 自身の見解に同意しているようだ。</p><p>この格差は、ドイツ人だけでなく、この国を故郷と呼ぶすべての人の間で、アイデンティティ、民主主義、歴史に関する国民の議論の激化を引き起こしました。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Many regard recent events as a tipping point in German politics since Ulrich Siegmund from the Alternative for Germany (AfD) party became the first far-right politician to lead a German state government since World War II .</p><p>After winning a relative majortity with nearly 44% of the state vote in Saxony-Anhalt in September, Siegmund was elected the state's premier last week.</p><p>Germany's internal intelligence agency (Bundesverfassungsschutz) however classifies branches of the populist party as a threat to democracy — a designation the party rejects.</p><p>Supporters meanwhile appear to agree with the AfD's own view that the party couldn't be further away from being labeled as an extremist organization .</p><p>This disparity has sparked an intensifying public debate on identity, democracy, and history, not only among Germans but also among all who call the country home.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/germany-success-of-afd-puts-democracy-to-the-test/a-80229498?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/16 11:07</span>
+    </div>
+
+    
+    <p class="title-ja">イラクのアル・ザイディ首相、カタイブ・ヒズボラ系3旅団に解散命令</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/16/iraqi-pm-al-zaidi-orders-three-kataib-hezbollah-linked-brigades-to-disband?traffic_source=rss" target="_blank" rel="noopener">Iraqi PM al-Zaidi orders three Kataib Hezbollah-linked brigades to disband</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イラクのアリ・アル・ザイディ首相は、イランが支援するカタイブ・ヒズボラに関連する人民動員軍（PMF）3旅団の解散を命令し、重武装した影響力のある集団に対する弾圧を強化した。</p><p>アル・ザイディ軍のサバ・アル・ヌマン報道官は火曜日の声明で、戦闘員は武器、車両、建物も国家に引き渡さなければならないと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この命令により、いわゆる半島作戦司令部と第45、第46、第47旅団に対し、指定されたキャンプに移動し、PMFを監督する委員会に報告するための72時間の猶予が与えられたとアル・ヌマン氏は述べた。</p><p>国営イラク通信社の報道によると、委員会はそれ以来、旅団をバラド、アル・ハリス、カルバラのキャンプに割り当てた。</p><p>2014年に結成されたPMFは、ISIL（ISIS）との戦いでバグダッド政府と協力関係にある主にシーア派武装グループの統括組織である。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Iraqi Prime Minister Ali al-Zaidi has ordered the disbandment of three Popular Mobilisation Forces (PMF) brigades linked to Iran-backed Kataib Hezbollah, stepping up a crackdown on the heavily armed and influential group.</p><p>The fighters must also surrender weapons, vehicles and buildings to the state, al-Zaidi’s military spokesperson Sabah al-Numan said in a statement on Tuesday.</p><p>The order gives the so-called Peninsula Operations Command and the 45th, 46th and 47th brigades 72 hours to move to designated camps and report to the commission that oversees the PMF, al-Numan said.</p><p>The commission has since assigned the brigades to camps in Balad, al-Khalis and Karbala, the state-run Iraqi News Agency reported.</p><p>Formed in 2014, the PMF is an umbrella grouping of mostly Shia armed groups aligned with the Baghdad government in the fight against ISIL (ISIS).</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/16/iraqi-pm-al-zaidi-orders-three-kataib-hezbollah-linked-brigades-to-disband?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/16 04:52</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルのアイゼンコット新首相、地域全体に期待と不安をかき立てる</p>
+    <p class="title-en"><a href="https://www.dw.com/en/israel-s-new-pm-eisenkot-stirs-hopes-reservations-across-the-region/a-80231995?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Israel's new PM Eisenkot stirs hopes, reservations across the region</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>就任直後、イスラエルのガディ・アイゼンコット新首相は世界中の指導者から祝意と歓迎のメッセージを受け取った。しかし、中東ではモロッコ、エジプト、アラブ首長国連邦、バーレーンのみが直接祝福を送った。アラブ諸国の大多数は、より慎重な公的アプローチを採用しました。</p><p>アイゼンコット自身は、長年イスラエルを指導してきたベンヤミン・ネタニヤフ首相がもはや実権を握っていない今、イスラエルの国際的地位を回復すると誓った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アイゼンコット首相は12月10日、「この政府は本日、心機一転する。その道は退陣する政府の道ではない」と述べ、「世界中の友人たち、特に米国の皆さん、私たちの行動によって私たちを判断してほしい」と述べた。</p><p>ピュー・リサーチ・センターによる2026年の世界調査によると、米国を含めイスラエルに対する否定的な認識が増加しており、好ましくない見方をしている成人の割合は2022年の42％から2026年には60％に上昇した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Shortly after his appointment, Israel's new Prime Minister Gadi Eisenkot received congratulations and welcome messages from leaders around the world. However, in the Middle East, only Morocco , Egypt , the United Arab Emirates and Bahrain sent direct congratulations. The majority of Arab states adopted a more cautious public approach.</p><p>Eisenkot himself pledged to restore Israel's international standing, now that the country's longtime leader Benjamin Netanyahu is no longer at the helm.</p><p>"This government is turning over a new leaf today. Its path is not the path of the outgoing government," Eisenkot said on December 10. "To our friends around the world, and particularly the United States, I ask that you judge us by our actions."</p><p>According to a 2026 global survey by the Pew Research Center, negative perceptions of Israel have increased, including in the United States, where the share of adults holding an unfavorable view rose from 42% in 2022 to 60% in 2026.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/israel-s-new-pm-eisenkot-stirs-hopes-reservations-across-the-region/a-80231995?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/16 04:10</span>
+    </div>
+
+    
+    <p class="title-ja">サダム・フセインの取調官が崩壊した独裁者に関する親密な詳細を明らかにする</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/15/nx-s1-6078298/saddam-hussein-iterrogation-george-piro" target="_blank" rel="noopener">Saddam Hussein's interrogator reveals intimate details about the fallen dictator</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2003年後半、アメリカの特殊部隊はティクリート市郊外の地下「蜘蛛の穴」でイラクの独裁者サダム・フセインを捕らえた。サダムは最終的にはイラク暫定政府によって裁判にかけられることになるが、その前に米国政府は彼を尋問したいと考えていた。その任務はFBI捜査官ジョージ・ピロに委ねられた。</p><p>ピロ氏は、サダムがイラクを統治していた頃、バビロニアの王ハンムラビやネブカドネザルといった歴史上の人物と並んで、自分を「文明発祥地の次なる偉大な指導者」だと考えていたと語る。しかし、彼らが会ったとき、サダムは9フィート四方の独房に閉じ込められていた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ピロはほとんど偶然に被験者と信頼関係を築きました。イラクに到着してから数日以内に、サダムが病気であるとの電話が入ったとき、ピロはたまたまサダムが収容されている施設にいた。</p><p>「彼らにはサダムを診察する用意のある医師がいたが、医師の代わりに通訳する許可を持つ人はいなかった」とピロは言う。 「そして文字通り、大佐は私を見てこう言いました。『さあ、どうぞ。これが今の問題なのです。』」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In late 2003, American special forces captured Iraqi dictator Saddam Hussein in an underground "spider hole" outside the city of Tikrit. Saddam would eventually be put on trial by the Iraqi interim government, but first, the U.S. government wanted to interrogate him. That duty fell to FBI agent George Piro.</p><p>Piro says when Saddam was ruling Iraq, he saw himself as "the next great leader of the cradle of civilization," alongside historical figures like Babylonian kings Hammurabi or Nebuchadnezzar. But when they met, Saddam was confined to a nine-foot-by-nine-foot cell.</p><p>Piro established rapport with his subject almost by chance; within days of arriving in Iraq, Piro happened to be at the facility where Saddam was being held when the call came through that Saddam was ill.</p><p>"They had a doctor that was prepared to examine Saddam, but they didn't have anyone with the clearance to translate for the doctor," Piro says. "And literally, the colonel looked at me and said, ... 'Here you go. This is your problem now.'"</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/15/nx-s1-6078298/saddam-hussein-iterrogation-george-piro" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/15 23:46</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルとEUのトップ外交官、緊張した関係を修復すると約束</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c3x29wgd4rewo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Israel and EU's top diplomats promise to repair strained relations</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルと欧州連合の上級代表は、ガザ紛争と占領下のヨルダン川西岸でパレスチナ人に対するイスラエル人入植者による暴力の激化によって緊張した関係を修復すると約束した。</p><p>イスラエルのヤイル・ラピッド新外相とEUのカジャ・カラス上級代表は会談後に短い声明を発表し、カラス氏は「EUとイスラエルの関係を新たな基盤に置く機会」だと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>カラスほど最後のイスラエル政府から公に批判され、悪者扱いされた人物はほとんどいなかった。</p><p>ギデオン・サール元外務大臣は、アパルトヘイト下の南アフリカとイスラエルを個人的に比較したと非難し、EU外交政策責任者との連絡を絶った。</p><p>火曜日、エルサレムでは、サール氏の後継者がとりわけイスラエルの最大の貿易相手国であるEUとの関係修復の必要性を強調したため、カラス氏に対する大学側の歓迎ははるかに温かく、より好意的だった。ラピド氏はすでに、イスラエルがアイルランドにある大使館を再開し、スペインに大使を帰国させると発表している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Senior representatives from Israel and the European Union have promised to repair relations strained by the Gaza conflict and increasing violence by Israeli settlers against Palestinians in the occupied West Bank.</p><p>Israel's new Foreign Minister, Yair Lapid, and the EU's High Representative, Kaja Kallas, gave brief statements after their meeting, which Kallas said was "an opportunity to put EU-Israel relations on a new footing".</p><p>Few people were as publicly criticised and demonised by the last Israeli government as Kallas.</p><p>Former foreign minister Gideon Saar broke off contact with the EU's foreign policy chief after accusing her of privately comparing Israel to South Africa under apartheid.</p><p>There was a much warmer and more collegiate reception for Kallas in Jerusalem on Tuesday, as Saar's successor emphasised the need to repair relations with the EU, which is - among other things - Israel's largest trading partner. Lapid has already said Israel will reopen its embassy in Ireland and return an ambassador to Spain.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c3x29wgd4rewo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/16 10:56</span>
+    </div>
+
+    
+    <p class="title-ja">パキスタンのバロチスタン州で分離主義者が高速道路を攻撃、民間人10人が死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/16/separatists-attack-highway-in-pakistans-balochistan-killing-10-civilians?traffic_source=rss" target="_blank" rel="noopener">Separatists attack highway in Pakistan’s Balochistan, killing 10 civilians</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>軍によると、パキスタンのバロチスターン州の沿岸高速道路で分離主義者らが車両に発砲し、少なくとも民間人１０人が死亡、３人が負傷した。</p><p>軍は火曜日の声明で、襲撃犯らがパスニで住民や海岸沿いの高速道路の交通を脅かす攻撃を試みたと発表し、治安部隊が町内とその周辺で掃討作戦を開始したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>軍は「この失敗に業を煮やしたテロリストらは沿岸道路で無実の民間人に無差別発砲し、民間人１０人が殉教、３人が負傷した」と発表し、女性攻撃者を含む６人の分離主義戦士とともに兵士１人が死亡したと付け加えた。</p><p>バロチスタン解放戦線（BLF）は、アフガニスタンとイランとの国境に接する鉱物資源が豊富なバロチスターン州グワダル地区の町パスニにある海軍と沿岸警備隊の本部を戦闘員が攻撃したと発表した。</p><p>モーシン・ナクヴィ内務大臣は、今回の攻撃は「フィトナ・アル・ヒンドゥスタン」によるものだと非難した。この用語は、政府がインドの支援を受けていると主張するバローチ武装集団を指す言葉である。ニューデリーはバロックの反乱を支持していることを否定している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Separatists have opened fire on vehicles on a coastal highway in Pakistan’s Balochistan province, killing at least 10 civilians and wounding three others, according to the military.</p><p>In a statement on Tuesday, the military said the attackers had attempted to carry out an attack in Pasni, threatening residents and traffic on the coastal highway, and that security forces launched a clearance operation in and around the town.</p><p>“Frustrated by this failure, the terrorists resorted to indiscriminate fire on innocent civilians on the Coastal Highway, martyring ten civilians and injuring three others,” the military said, adding that a soldier was killed along with six separatist fighters, including a female attacker.</p><p>The Balochistan Liberation Front (BLF) said its fighters attacked the navy and coastguard headquarters in Pasni, a town in Gwadar district in the mineral-rich Balochistan province, which borders Afghanistan and Iran.</p><p>Interior Minister Mohsin Naqvi blamed the attack on “Fitna al Hindustan”, the term the government uses for Baloch armed groups it says are backed by India. New Delhi denies supporting the Baloch rebellion.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/16/separatists-attack-highway-in-pakistans-balochistan-killing-10-civilians?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/16 09:54</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、世界的なAIルールを「完全に拒否」、米中アプローチを支持</p>
+    <p class="title-en"><a href="https://www.france24.com/en/technology/20261216-trump-totally-rejects-global-ai-rules-favours-us-china-approach" target="_blank" rel="noopener">Trump ‘totally rejects’ global AI rules, favours US-China approach</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は火曜日、人工知能の国際規制を求める声を拒否し、米国と中国が率先して安全策を講じるべきだと主張した。同氏の立場は、テクノロジーの進歩がそのリスクを制御する努力よりも速いと警告する他のG20首脳らと対立している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump on Tuesday rejected calls for international regulation of artificial intelligence, arguing that Washington and Beijing should take the lead in setting any safeguards. His position puts him at odds with other G20 leaders, who are warning that the technology is advancing faster than efforts to control its risks.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/technology/20261216-trump-totally-rejects-global-ai-rules-favours-us-china-approach" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/16 02:01</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ氏主催のG20サミットから得た教訓</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/15/nx-s1-6078237/trump-g20-miami-takeaways" target="_blank" rel="noopener">Takeaways from the Trump-hosted G20 summit</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ大統領は今週フロリダ州で開催されたG20サミットで中心人物となり、自身のマイアミ・ドラル・ゴルフクラブで主催し、ロシアのプーチン大統領を招待して論争を巻き起こした。</p><p>世界の主要経済国を代表する数十人の指導者がトランプ大統領のリゾートに集まり、別のマール・ア・ラーゴで特別夕食会を開き、ロシアのウクライナ戦争、人工知能、貿易といった世界の主要問題について話し合った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかし、トランプ・ブランドの商品や金色の銅像による挨拶など、最初からトランプが自らを世界会議の中心に据えていたことは明らかだった。</p><p>G20サミットから得た重要なポイントは次のとおりです。</p><p>トランプ大統領は、ビデオ会議で姿を現したプーチン大統領を首脳会談に参加させたが、ウクライナのゼレンシキー大統領は参加させなかったという決定に対する批判にもかかわらず、ウクライナ戦争終結交渉を試みる自身の役割を精力的に擁護した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Trump was front and center at the G20 summit in Florida this week, which he hosted at his own Miami Doral golf club and stoked controversy by inviting Russian leader Putin.</p><p>Dozens of leaders representing the world's leading economies descended on Trump's resort - and a special dinner at another, Mar-a-Lago, to discuss top global issues such as Russia's war in Ukraine, artificial intelligence and trade.</p><p>But from the very start, from the Trump-branded merchandise and golden statue greeting, it's been clear that Trump placed himself at the very center of the global conference.</p><p>Here are the top takeaways from the G20 summit.</p><p>Trump, who held a press conference at the conclusion of the conference, vigorously defended his role in trying to negotiate the end to the war in Ukraine, despite criticism for his decision to include Putin - who appeared via videoconference - in the summit but not Ukrainian leader Zelenskyy.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/15/nx-s1-6078237/trump-g20-miami-takeaways" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/15 22:22</span>
+    </div>
+
+    
+    <p class="title-ja">インド・EU貿易協定：インド企業にとって本当の試練が始まる</p>
+    <p class="title-en"><a href="https://www.dw.com/en/india-eu-trade-deal-the-real-test-begins-for-indian-firms/a-80229748?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">India-EU trade deal: The real test begins for Indian firms</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インド統治下のカシミール地方で絨毯織り職人をしていたハシーナさんが幼い頃、両親は、この工芸品の需要の高さと魅力的な賃金のせいで学校を中退して機織りを始める子供たちの話をしてくれた。</p><p>しかしその後、国内需要が減少する中、賃金は停滞していると彼女は述べた。ハシナさんをはじめとするインドの多くの人にとって、差し迫った欧州連合との通商協定は、より良い未来へのかすかな希望をもたらしている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>インドのナレンドラ・モディ首相は、12月16日にブリュッセルでアントニオ・コスタ欧州理事会議長およびウルズラ・フォン・デア・ライエン欧州委員長と会談し、画期的なインド・EU自由貿易協定（FTA）に署名する予定だ。</p><p>2007年に始まった交渉は、一部の人が「ゾンビ国家」と表現する状況で長らく停滞していた。しかし、米国が貿易戦争を開始し、欧州が中国への依存に対する懸念を強め、インドがEU市場への優先アクセスを失う見通しに直面したため、2025年に地政学的計算は変化した。</p><p>それ以来、ニューデリーとブリュッセルの両政府は、フォンデアライエン氏が「すべての合意の母」と呼ぶものを押し進めるために妥協してきた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>When Hassina, a carpet weaver in India-administered Kashmir , was young, her parents told her stories of children dropping out of school to take up weaving because of the high demand for the craft and the attractive wages it offered.</p><p>But wages have since stagnated while domestic demand has declined, she said. For Hassina and many others in India , an impending trade deal with the European Union offers a glimmer of hope for a better future.</p><p>Indian Prime Minister Narendra Modi is set to sign the landmark India-EU Free Trade Agreement (FTA) when he meets European Council President Antonio Costa and European Commission President Ursula von der Leyen in Brussels on December 16.</p><p>Negotiations, which began in 2007, had long languished in what some described as a "zombie state." But the geopolitical calculus changed in 2025 as the US launched a trade war, Europe grew increasingly concerned about its dependence on China, and India faced the prospect of losing preferential access to the EU market.</p><p>Both New Delhi and Brussels have since made compromises to push through what von der Leyen called "the mother of all deals."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/india-eu-trade-deal-the-real-test-begins-for-indian-firms/a-80229748?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/16 13:24</span>
+    </div>
+
+    
+    <p class="title-ja">キューバ、バチカンと合意し700人以上の囚人を恩赦</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261216-cuba-pardons-more-than-700-prisoners-in-agreement-with-vatican" target="_blank" rel="noopener">Cuba pardons more than 700 prisoners in agreement with Vatican</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>キューバは火曜日、バチカンとの合意に基づき709人の囚人を恩赦すると発表し、同島の釈放は今年3回目となる。この決定は、ドナルド・トランプ米大統領が事実上の石油禁輸措置を通じて共産主義者主導の政府への圧力を強めている中で行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Cuba announced on Tuesday that it would pardon 709 prisoners under an agreement with the Vatican, marking the island's third round of releases this year. The decision comes as US President Donald Trump intensifies pressure on the communist-led government through a de facto oil embargo.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261216-cuba-pardons-more-than-700-prisoners-in-agreement-with-vatican" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/16 03:22</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、BBC名誉毀損訴訟で宣誓で質問に答えることに同意</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqze74l94p3ko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Trump agrees to answer questions under oath in BBC defamation lawsuit</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、BBCに対する100億ドル（78億ポンド）の名誉毀損訴訟で、1月19日に宣誓で質問に答えることに同意したと彼の弁護士が明らかにした。</p><p>大統領は以前、1月22日までに証拠を提出する必要があると告げられていたが、この決定は火曜日の法廷で合意された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領は、2021年の連邦議会議事堂での暴動前に行った演説の2つの異なるセクションを編集したテレビ番組「パノラマ」のエピソードをめぐり、BBCを訴えている。</p><p>フロリダ州の連邦判事は先月、BBCが棄却を求めた名誉毀損訴訟を続行する可能性があるとの判決を下した。 BBCは上級裁判所に控訴したが、棄却された。</p><p>米国のジェフリー・T・クンツ判事が火曜日に署名した命令書によると、両当事者は大統領の証言録取が「『記録上』7時間で構成される」ことに同意した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump has agreed to answer questions under oath on 19 January in his $10bn (Â£7.8bn) defamation lawsuit against the BBC, his lawyer has said.</p><p>The decision was agreed in court on Tuesday after the president was earlier told he must give evidence by 22 January.</p><p>Trump is suing the BBC over an episode of TV programme Panorama that edited together two different sections of a speech he gave before the riot at the US Capitol in 2021.</p><p>A federal judge in Florida ruled last month that the defamation case could proceed after the BBC sought to dismiss it. The BBC filed an appeal with a higher court, which was rejected.</p><p>The parties agreed that the president's deposition "will consist of seven hours 'on the record'", according to an order signed on Tuesday by US Judge Jeffrey T Kuntz.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqze74l94p3ko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/15 20:11</span>
+    </div>
+
+    
+    <p class="title-ja">NvidiaのパートナーであるSuper Micro、チップ密輸の監視の中でロビー活動を強化</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/15/nx-s1-6078557/nvidia-partner-super-micro-steps-up-lobbying-amid-chip-smuggling-scrutiny" target="_blank" rel="noopener">Nvidia partner Super Micro steps up lobbying amid chip smuggling scrutiny</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>今年、ワシントン政府が先進的なNVIDIA AIチップの流れに対する監視を強化する中、シリコンバレーのサーバーメーカー、スーパーマイクロコンピューターはロビー活動への支出を劇的に増やし、首都で最も影響力のある企業の一部を雇用して輸出管理などの政策を主張した。</p><p>NPRが調査したロビー活動の開示情報によると、カリフォルニア州サンノゼに本拠を置くこのサーバーメーカーは、禁止されているエヌビディアチップを搭載したサーバーを中国に密輸する共謀罪で元幹部の一部が先週起訴されており、2026年最初の9か月間でロビー活動に約190万ドルを費やし、昨年全体で費やした約1万ドルから増加した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>第1四半期の開示では、同社が輸出管理、人工知能、AIサーバーの問題に関心を持っており、ロビー活動が議会に焦点を当てていたことが示されている。</p><p>提出書類によると、支出の約半分に当たる82万ドルは、ワシントンで最も影響力のある企業であるバラード・パートナーズとインバリアントLLCの雇用に費やされ、バラード氏は「高度なコンピューティング・ハードウェアに影響を与えるAIデータセンター・インフラストラクチャー政策と輸出管理規制」に関連した活動を行っていたと説明している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>As Washington stepped up its scrutiny over the flow of advanced Nvidia AI chips this year, Silicon Valley server maker Super Micro Computer dramatically increased its lobbying spending, hiring some of the capital's most influential firms to advocate on policies including export control.</p><p>The San Jose, Calif.-based server maker, some of whose former executives were indicted last week for conspiring to smuggle servers equipped with banned Nvidia chips to China, spent about $1.9 million lobbying in the first nine months of 2026, up from about $10,000 it spent all of last year, according to lobbying disclosures NPR reviewed.</p><p>Its first-quarter disclosure shows the company was interested in issues of export controls, artificial intelligence and AI servers and that lobbying efforts were focused on Congress.</p><p>Around half of its spending, or $820,000 was spent hiring some of Washington's most influential players, Ballard Partners and Invariant LLC, for advocacy Ballard described as relating to "AI data center infrastructure policy and export control regulations affecting advanced computing hardware," according to the filings.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/15/nx-s1-6078557/nvidia-partner-super-micro-steps-up-lobbying-amid-chip-smuggling-scrutiny" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/15 06:34</span>
+    </div>
+
+    
+    <p class="title-ja">ブラジル：アマゾン先住民族の指導者ラオニ・メトゥクティレ氏死去</p>
+    <p class="title-en"><a href="https://www.dw.com/en/brazil-indigenous-amazonian-leader-raoni-metuktire-dies/a-80224308?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Brazil: Indigenous Amazonian leader Raoni Metuktire dies</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アマゾンの熱帯雨林に残る数千人のカヤポ族の一人であるブラジル人の酋長ラオニ氏が推定94歳で死去したと、同氏の名を冠した研究所が月曜日に発表した。</p><p>ラオニ・メトゥクティレさんはがんの診断を受けて緩和ケアを受けており、週末に一連の生命を脅かす症状を訴えて入院した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>大きな木製のリッププレートと羽毛の頭飾りでわかる彼は、アマゾン熱帯雨林保護の精力的な擁護者として知られ、しばしばブラジル政府と違法伐採者や鉱山労働者の両方にとって厄介な存在でした。</p><p>ブラジルのルイス・イナシオ・“ルーラ”・ダ・シルバ大統領は、すぐにオンラインでラオニ氏に敬意を表した。</p><p>「ラオニ・メトゥクティレは巨人であり、環境と自然と調和して暮らす人々を守る先頭に立った声だった」とルーラさんはオンラインで書き、彼の活動は国境を越えて世界を動かした、と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Brazilian chief Raoni, one of the several thousand remaining Kayapo people in the Amazon rainforest , has died at an estimated age of 94, the institute bearing his name announced on Monday.</p><p>Raoni Metuktire had been receiving palliative care after a cancer diagnosis and was hospitalized with a series of life-threatening complaints over the weekend.</p><p>Recognizable by his large wooden lip plate and feather headdress, he was known as a tireless advocate of Amazon rainforest preservation and often a thorn in the side both of Brazilian governments and of illegal loggers and miners.</p><p>Brazilian President Luiz Inacio "Lula" da Silva quickly paid tribute to Raoni online.</p><p>"Raoni Metuktire was a giant, a leading voice in defense of the environment and of peoples who live in harmony with nature," Lula wrote online, saying his activism had crossed borders and moved the world.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/brazil-indigenous-amazonian-leader-raoni-metuktire-dies/a-80224308?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/16 06:22</span>
+    </div>
+
+    
+    <p class="title-ja">駐米南アフリカ大使、G20鉱物取引提案の影響を指摘</p>
+    <p class="title-en"><a href="https://www.france24.com/en/south-africa-s-ambassador-to-us-fields-fallout-from-g20-mineral-deal-pitch" target="_blank" rel="noopener">South Africa's ambassador to US fields fallout from G20 mineral deal pitch</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>今夜の号では、南アフリカの駐米大使が、310億ドルの重要な鉱物取引をワシントンに売り込んだと伝えられていることで反発に直面している。また、ナイジェリアでは、数千人のマハミド系アラブ人が当局によって強制退去させられ、ニジェールから同国に逃げ込んでいるとの懸念もある。そしてガーナの議員らは、同性愛行為に対して厳しい懲役刑を提案する同性愛嫌悪法案の審議を3度目に進めている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In tonight's edition, South Africa's ambassador to the US faces blowback over reportedly pitching a 31 billion dollar critical mineral deal to Washington. Also, concerns in Nigeria that thousands of Mahamid Arabs have fled into the country from Niger after they were forced out by authorities there. And Ghanaian lawmakers move forward for the third time on a homophobic bill that proposes tough jail terms for same-sexual acts.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/south-africa-s-ambassador-to-us-fields-fallout-from-g20-mineral-deal-pitch" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/15 21:31</span>
+    </div>
+
+    
+    <p class="title-ja">G20は目立った欠席から始まります。そして、梁殺害で十代の少年が成人として起訴される</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/15/g-s1-159259/up-first-newsletter-g20-james-comey-ten-commandments-liang-jiecai" target="_blank" rel="noopener">G20 begins with notable absences. And, teen to be charged as adult in Liang killing</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>主要経済国の首脳は、初日のウクライナ戦争をめぐる意見の相違を受けて、マイアミでのG20首脳会議の2日目に向けて準備を進めている。今年のサミットには、イエメンでイランが支援するフーシ派反政府勢力による継続的な攻撃に対処するためにイベントを欠席したサウジアラビアのムハンマド・ビン・サルマン皇太子を含め、欠席者が目立っている。トランプ大統領は、人種政治をめぐる論争を受けて、南アフリカのシリル・ラマポーザ大統領の出席を禁止した。</p><p>2026年12月13日日曜日、フロリダ州ドラルのG20サミットに先立ち、トランプ・ナショナル・ドラル・マイアミで猫が撮影される。ジュリア・デマリー・ニキンソン/AP キャプションを隠す</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>連邦判事はジェームズ・コミー元FBI長官に対する刑事訴訟を却下した。同氏は10年前にFBI長官を務めていた時代に、国防情報の取り扱いを誤ったという2件の罪に直面していた。トランプ大統領を声高に批判していたコミー氏を訴追しようとするトランプ司法省の試みはこれで3回目となる。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Leaders of major economies are preparing for the second day of the G20 summit in Miami, after disagreements over the war in Ukraine on the first day. This year's summit has notable absences , including Saudi Crown Prince Mohammed bin Salman, who skipped the event to address ongoing attacks from Iran-backed Houthi rebels in Yemen. President Trump barred South Africa's President Cyril Ramaphosa from attending after a dispute over race politics.</p><p>A cat is pictured at Trump National Doral Miami ahead of the G20 summit, Sunday, Dec. 13, 2026, in Doral, Fla. Julia Demaree Nikhinson/AP hide caption</p><p>A federal judge has dismissed a criminal case against former FBI Director James Comey. He faced two counts of mishandling national defense information from his time as FBI director a decade ago. This was the third attempt by Trump's Justice Department to prosecute Comey, a vocal critic of Trump.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/15/g-s1-159259/up-first-newsletter-g20-james-comey-ten-commandments-liang-jiecai" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-16";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
