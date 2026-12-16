@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月17日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/17 04:36</span>
+    </div>
+
+    
+    <p class="title-ja">フランスのホロコースト生存者への追悼でルペン極右が振り切れない暗い歴史を暴露</p>
+    <p class="title-en"><a href="https://www.france24.com/en/france/20261216-tribute-french-holocaust-survivor-ginette-kolinka-exposes-dark-history-le-pen-far-right-cannot-shake-off" target="_blank" rel="noopener">Tribute to French Holocaust survivor exposes a dark history Le Pen’s far right cannot shake off</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>尊敬されるホロコースト生存者ジネット・コリンカさんの家族の意向に反して、木曜日に行われる追悼式に出席するという国民集会の計画に対する怒りは、反ユダヤ主義のルーツを美化しながら極右党を正常化しようとするマリーヌ・ルペン氏の試みの限界を露呈させた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Outrage over the National Rally’s plans to attend a public tribute to revered Holocaust survivor Ginette Kolinka on Thursday, in spite of her family’s wishes, has exposed the limits of Marine Le Pen’s attempts to normalise her far-right party while glossing over its anti-Semitic roots.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/france/20261216-tribute-french-holocaust-survivor-ginette-kolinka-exposes-dark-history-le-pen-far-right-cannot-shake-off" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/17 03:31</span>
+    </div>
+
+    
+    <p class="title-ja">コストが上昇する中、英国人はAIに重点を置くというバーナムの10か年計画を懸念している</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/16/as-costs-rise-britons-worry-burnhams-10-year-plan-will-focus-on-ai?traffic_source=rss" target="_blank" rel="noopener">As costs rise, Britons worry Burnham’s 10-year-plan to focus heavily on AI</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>英国ロンドン – 人工知能の危険性を懸念する英国人は、アンディ・バーナム英国首相のいわゆる10か年計画「英国計画」がAIを大きく取り上げることに失望している。</p><p>この文書では今後10年間にわたるバーナム政府のビジョンを概説し、AIを「経済全体とあらゆる公共サービスの基盤」として扱うと政府は述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ヨアン・マーク・ジョーンズは、AI に対する民主的な監視の強化を求める草の根運動である Pull The Plug のコンテンツ リーダーです。</p><p>ジョーンズ氏はアルジャジーラに対し、政府が「国民が懸念する日常的な被害に対処する計画があることを示唆するものは何もなく、実際の信頼を構築することを示唆するものは何もない」と語った。</p><p>計画に先立って発表されたダウニング街のプレスリリースでは、「信頼できる AI」という用語を使用して、AI は引き続き人間の制御下にあると断言しました。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>London, United Kingdom – British people concerned about the dangers of artificial intelligence are disappointed that UK Prime Minister Andy Burnham’s so-called 10-year “Plan for Britain” will heavily feature AI.</p><p>The document will outline Burnham’s vision for the country over the next decade and treat AI as “foundational to the whole economy and every public service”, the government has said.</p><p>Ioan Marc Jones is content lead for Pull The Plug, a grassroots movement calling for greater democratic oversight of AI.</p><p>Jones told Al Jazeera that “nothing” suggests the government plans to address the “everyday harms that concern the public and nothing suggests building actual trust”.</p><p>Using the term “Trusted AI”, a Downing Street press release published ahead of the plan affirmed that AI will remain under human control.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/16/as-costs-rise-britons-worry-burnhams-10-year-plan-will-focus-on-ai?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/16 23:22</span>
+    </div>
+
+    
+    <p class="title-ja">クシュナー特使とウィトコフ特使、ウクライナ・ロシア最大規模の捕虜交換に出席</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cwdr18prkzj2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">US envoys Kushner and Witkoff attend largest Ukraine-Russia prisoner swap</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>スティーブ・ウィトコフ米国特使とジャレッド・クシュナー特使の立会いの下、ベラルーシで行われた交換の２日目、ロシアとウクライナによってさらに数百人の捕虜が交換された。</p><p>水曜日には双方の捕虜約502人が交換され、2日間で交換された捕虜の合計は2,004人となった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>モスクワとキエフは、2022年2月にロシアによるウクライナへの本格侵攻が始まって以来、捕虜交換を実施してきたが、今週の交換はこの種の交換としては最大規模となる。</p><p>ウィトコフ氏は「今日は非常に素晴らしい日だ」と述べ、クシュナー氏は水曜日は「素晴らしい進歩だった」と述べた。</p><p>クシュナー氏は、全体で３４０４人が交換されると述べたが、その合計にはまだ達していない。ロシアのタス通信によると、年末までにさらに700人の軍人が交代する予定だという。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hundreds more prisoners-of-war have been exchanged by Russia and Ukraine on the second day of a swap carried out in Belarus in the presence of US special envoys Steve Witkoff and Jared Kushner.</p><p>Some 502 prisoners on each side were swapped on Wednesday, taking the total exchanged over the two days to 2,004.</p><p>Although Moscow and Kyiv have been carrying out prisoner exchanges since the beginning of Russia's full-scale invasion of Ukraine in February 2022, this week's is the largest swap of its kind.</p><p>"This is a pretty amazing day," Witkoff said, while Kushner stated Wednesday was "a great breakthrough".</p><p>Kushner said 3,404 people would be exchanged overall, though that total has not yet been reached. A further 700 servicemen would be swapped by the end of the year, according to Russian news agency Tass.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cwdr18prkzj2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/16 16:08</span>
+    </div>
+
+    
+    <p class="title-ja">ヨーロッパ、米国、オーストラリアでコカイン消費が増加</p>
+    <p class="title-en"><a href="https://www.dw.com/en/cocaine-consumption-on-the-rise-in-europe-us-australia/a-80231650?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Cocaine consumption on the rise in Europe, US, Australia</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>12月初旬、アムステルダムからドイツ方面に向かう都市間急行列車の中で黒いスーツケースが発見された。乗客からの請求はありませんでした。</p><p>ドイツの税関職員がバート・ベントハイムの国境駅でそれを開封したところ、16.4キロ（36.1ポンド）のコカインが入っていることが判明し、推定実地価格は110万ユーロ（120万ドル）であった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかし、麻薬取引という壮大な計画においては、特筆すべきことは何もありません。国連薬物犯罪事務所が6月に発表した「世界薬物報告書2026年版」によると、「コカイン生産量は前例のないレベルに達し、過去10年間で4倍以上増加した」という。</p><p>報告書によると、２０２４年には世界中で推定２５００万人がこの薬を使用しており、１０年前と比べて３８％増加した。</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In early December, a black suitcase was found on an intercity express train that had Amsterdam in the direction of Germany. It wasn't claimed by any passenger.</p><p>When German customs officials opened it at the border station of Bad Bentheim, it was found to be holding 16.4 kilos (36.1 pounds) of cocaine , with an estimated street value of €1.1 million ($1.2 million).</p><p>But in the grand scheme of drug-dealing that is nothing to write home about. According to the World Drug Report 2026 , released by the United Nations Office on Drugs and Crime in June, "cocaine production has reached unprecedented levels, increasing more than fourfold over the past decade."</p><p>In 2024, an estimated 25 million people used the drug worldwide, the report said, 38% more than a decade previously.</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/cocaine-consumption-on-the-rise-in-europe-us-australia/a-80231650?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/17 04:24</span>
+    </div>
+
+    
+    <p class="title-ja">ネパール、シリア南部で国連平和維持軍3名がイスラエル軍砲撃で死亡と発表</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c6j9mkke711no?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Three UN peacekeepers killed by Israeli artillery in southern Syria, Nepal says</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>国連のネパール代表部によると、シリア南部のゴラン高原でネパールの国連平和維持軍員３名がイスラエル軍の砲撃を受けて陣地が攻撃され死亡した。</p><p>水曜日のヘルモン山地域での事件で、国連離脱監視軍（UNDOF）の他のネパール平和維持軍12名が負傷した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>イスラエル政府は、ネパール軍による国連施設への「不注意」砲撃について「深い遺憾の意」を表明した。死者数は４人となった。</p><p>ネパール外務省は、これを「国際法の原則と国連平和維持軍に与えられる保護の重大な違反」を構成する「凶悪な攻撃」であると述べた。</p><p>シリア政府はまた、イスラエルが国連の立場を「標的にしている」としている行為を「最も強い言葉で」非難すると述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Three UN peacekeepers from Nepal were killed when their position in the Golan Heights in southern Syria was struck by Israeli artillery fire, the Nepalese mission to the UN says.</p><p>Twelve other Nepalese peacekeepers from the UN Disengagement Observer Force (UNDOF) were wounded in the incident in the Mount Hermon area on Wednesday.</p><p>Israel's government expressed its "deep regret" to Nepal for what its military described as an "inadvertent" artillery strike on a UN facility. It put the death toll at four.</p><p>Nepal's foreign ministry described it as a "heinous attack" that constituted "a grave violation of the principles of international law and the protection afforded to UN peacekeepers".</p><p>Syria's government also said it condemned "in the strongest terms" what it described as Israel's "targeting" of the UN position.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6j9mkke711no?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/17 03:53</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルの規制でガザからの避難が遅れ、結合した乳児が死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/16/aje-onl-nf_conjoined-twins-die-israel-blocks-gaza-evacuation-161226?traffic_source=rss" target="_blank" rel="noopener">Conjoined babies die as Israeli restrictions delay Gaza evacuation</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルの規制でガザからの避難が遅れ、結合した乳児が死亡</p><p>パレスチナ人の結合双生児、アセル・ダバンとアイハム・ダバンの新生児が、イスラエルの医療避難制限により分離手術のため海外への移送が遅れ、水曜日にガザで死亡した。燃料不足により、4つの主要病院も閉鎖される恐れがある。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Conjoined babies die as Israeli restrictions delay Gaza evacuation</p><p>Newborn Palestinian conjoined twins, Aser and Ayham Dabban, died in Gaza on Wednesday after Israeli restrictions on medical evacuations delayed their transfer abroad for separation surgery. Fuel shortages also threaten to shut down four major hospitals.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/16/aje-onl-nf_conjoined-twins-die-israel-blocks-gaza-evacuation-161226?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/16 23:31</span>
+    </div>
+
+    
+    <p class="title-ja">イラン：戦争と貧困が教室をいかに軍事化しているか</p>
+    <p class="title-en"><a href="https://www.dw.com/en/iran-how-war-and-poverty-are-militarizing-classrooms/a-80239713?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Iran: How war and poverty are militarizing classrooms</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イランの首都テヘランに住む 2 人の子供の母親であるサラ * さんは、10 歳と 14 歳の子供たちが学校から全国規模の国家プログラムに登録されたことを知ったとき、これもまた日常的なイデオロギーの訓練だと思いました。</p><p>その代わりに、彼女は両方とも、彼女の知識や同意なしに、カラシニコフ銃の組み立て、分解、装填方法を教えられていたことに気づきました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>サラさんはDWに対し、「私たちはすでに、宗教的、イデオロギー的な教えを含むイランの教育制度に不満を抱いている」と語った。 「しかし、私たちの同意なしに子供たちに軍事訓練を与え、『殉教を求める』ことを教え、（殺害された革命防衛隊司令官）カセム・ソレイマニが英雄であると教え込むことは、まったく容認できない。」</p><p>DW が子供たちと話したとき、子供たちはイデオロギー的な講義を無視して、銃の扱いが「面白い」と言って、すぐにライフル訓練に向かいました。その反応により、サラは武器や暴力が自分たちにとって常態化しているのではないかという恐怖を深めた。</p><p>教室内で起きていることは、イラン全土での戦時中の拡大を反映している。ソーシャルメディア上の動画には、政府支持の夜の集会中にモスクや公共広場に銃器ブースが設置され、女性、十代の若者、幼い子供たちがライフルを扱う様子が映っている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>When Sara*, a mother of two in the Iranian capital, Tehran, learned her 10- and 14-year-old children had been enrolled by their schools in a nationwide state program, she assumed it was another routine ideological exercise.</p><p>Instead, she discovered that both had been taught how to assemble, disassemble, and load a Kalashnikov rifle without her knowledge or consent.</p><p>"We are already unhappy with Iran's education system, with both its religious and ideological teachings," Sara told DW. "But giving our children military training without our consent, teaching them 'martyrdom-seeking,' and instilling that [slain Revolutionary Guard commander] Qassem Soleimani is a hero is simply intolerable."</p><p>When DW spoke with her children, they glossed over the ideological lectures and went straight to the rifle drill, describing handling the gun as "interesting." That reaction deepens Sara's fear that weapons and violence are becoming normal to them.</p><p>What is happening inside classrooms mirrors a wider wartime push across Iran. Videos on social media show firearms booths set up in mosques and public squares during pro-government night rallies, with women, teenagers, and young children handling rifles.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/iran-how-war-and-poverty-are-militarizing-classrooms/a-80239713?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/16 04:10</span>
+    </div>
+
+    
+    <p class="title-ja">サダム・フセインの取調官が崩壊した独裁者に関する親密な詳細を明らかにする</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/15/nx-s1-6078298/saddam-hussein-iterrogation-george-piro" target="_blank" rel="noopener">Saddam Hussein's interrogator reveals intimate details about the fallen dictator</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2003年後半、アメリカの特殊部隊はティクリート市郊外の地下「蜘蛛の穴」でイラクの独裁者サダム・フセインを捕らえた。サダムは最終的にはイラク暫定政府によって裁判にかけられることになるが、その前に米国政府は彼を尋問したいと考えていた。その任務はFBI捜査官ジョージ・ピロに委ねられた。</p><p>ピロ氏は、サダムがイラクを統治していた頃、バビロニアの王ハンムラビやネブカドネザルといった歴史上の人物と並んで、自分を「文明発祥地の次なる偉大な指導者」だと考えていたと語る。しかし、彼らが会ったとき、サダムは9フィート四方の独房に閉じ込められていた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ピロはほとんど偶然に被験者と信頼関係を築きました。イラクに到着してから数日以内に、サダムが病気であるとの電話が入ったとき、ピロはたまたまサダムが収容されている施設にいた。</p><p>「彼らにはサダムを診察する用意のある医師がいたが、医師の代わりに通訳する許可を持つ人はいなかった」とピロは言う。 「そして文字通り、大佐は私を見てこう言いました。『さあ、どうぞ。これが今の問題なのです。』」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In late 2003, American special forces captured Iraqi dictator Saddam Hussein in an underground "spider hole" outside the city of Tikrit. Saddam would eventually be put on trial by the Iraqi interim government, but first, the U.S. government wanted to interrogate him. That duty fell to FBI agent George Piro.</p><p>Piro says when Saddam was ruling Iraq, he saw himself as "the next great leader of the cradle of civilization," alongside historical figures like Babylonian kings Hammurabi or Nebuchadnezzar. But when they met, Saddam was confined to a nine-foot-by-nine-foot cell.</p><p>Piro established rapport with his subject almost by chance; within days of arriving in Iraq, Piro happened to be at the facility where Saddam was being held when the call came through that Saddam was ill.</p><p>"They had a doctor that was prepared to examine Saddam, but they didn't have anyone with the clearance to translate for the doctor," Piro says. "And literally, the colonel looked at me and said, ... 'Here you go. This is your problem now.'"</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/15/nx-s1-6078298/saddam-hussein-iterrogation-george-piro" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/16 23:27</span>
+    </div>
+
+    
+    <p class="title-ja">印米貿易協定：インド経済にとって何が危機に瀕しているのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/india-us-trade-deal-what-s-at-stake-for-the-indian-economy/a-80240648?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">India-US trade deal: What's at stake for the Indian economy?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>数カ月間にわたる交渉と不確実性を経て、インドと米国は月曜日、マイアミでのG20サミットに合わせてドナルド・トランプ米大統領とインドのナレンドラ・モディ首相が会談し、暫定貿易協定を締結した。</p><p>トランプ大統領はこれを「これまでに行われた最大の貿易協定の一つ」と表現し、その価値を「少なくとも5000億ドル」（4670億ユーロ）に見積もった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>モディ首相はこれを「印米関係の歴史の新たな章」と呼び、インドの農民、漁師、労働者、企業にチャンスが生まれるだろうと述べた。</p><p>この発表は、戦略的パートナー間の長期にわたる関税緊張後の関係のリセットを示すものである。これにより、インドの輸出業者が救済され、米国市場へのより予測可能なルートが提供されることが期待されている。</p><p>米政府は先月、両国が通商合意に達した場合、インドの輸出品には17％の関税が課されると述べ、合意がなければ税率は25％に上昇する可能性があると警告した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>After months of negotiations and uncertainty, India and the US finalized an interim trade agreement on Monday as US President Donald Trump and Indian Prime Minister Narendra Modi met on the sidelines of the G20 summit in Miami .</p><p>Trump described it as "one of the biggest trade deals ever made," putting its value at "at least $500 billion" (€467 billion).</p><p>Modi called it "a new chapter in the history of India-US relations," saying it would create opportunities for Indian farmers, fishermen, workers and businesses.</p><p>The announcement marks a reset in relations after prolonged tariff tensions between the strategic partners . It is expected to offer Indian exporters relief and a more predictable route into the US market.</p><p>Last month, Washington said Indian exports would face a 17% tariff if the two sides reached a trade agreement, warning that the rate could rise to 25% without a deal.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/india-us-trade-deal-what-s-at-stake-for-the-indian-economy/a-80240648?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/16 22:58</span>
+    </div>
+
+    
+    <p class="title-ja">「幽霊屋敷」が点在するインドのヒマラヤ村からこんにちは</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/16/nx-s1-6079928/india-ghost-houses" target="_blank" rel="noopener">Greetings from India's Himalayan village dotted with 'ghost houses'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>私は最近、ヒマラヤ東部にあるインドの州、アルナーチャル プラデーシュ州を訪れていたところ、非常に興味深いことに気づきました。</p><p>ほとんどの住民は趣のある竹小屋に住んでいます。しかし最近、高速道路沿いや川の近くでセメントやコンクリートの家が爆発的に増えている。家には誰も住んでおらず、ドアさえない家もあります。しかし、私が訪れた場所には、時には 2 階建てまたは 3 階建てのこうした家が何千もありました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>地元の人たちはそれらを「ゴーストハウス」と呼んでいます。彼らは不気味ではありません、ただ…賢いだけです。</p><p>2020年に中国との国境紛争が激化して以来、インドは国境地帯での大規模なインフラ整備を推進してきた。道路の拡張が進んでいます。水力発電ダムが計画されている。これらすべてには土地が必要です。しかし地主らは、公共事業によって避難した家族に対するインド政府の補償率は２０１３年に据え置かれており、現在の生活費と合致しないと主張している。</p><p>家が建っている土地の補償率が高いため、地主はダミーハウスを建てます。これはインドの古典的なハッキングです。システムが不正操作されたときに、損失を取り戻すために革新を起こすのです。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>I was recently visiting Arunachal Pradesh, an Indian state in the eastern Himalayas, when I noticed something super interesting.</p><p>Most residents live in quaint bamboo cottages. But lately there's been an explosion of cement and concrete houses along its highways and near rivers. No one lives in the houses — some don't even have doors. Yet, there were thousands of these homes, sometimes two- or three-stories high , in the places I visited.</p><p>Locals call them "ghost houses." They're not spooky, just… clever.</p><p>Ever since India's border dispute with China flared up in 2020, India has been pushing for a large-scale infrastructure buildup in the border state. Roads are being widened. There is a hydropower dam planned. All this needs land. But landowners say the Indian government's compensation rates for families displaced by public projects are stuck in 2013, which is incongruous with present-day living expenses.</p><p>Landowners build dummy houses because compensation rates for land with houses on them are higher. It's a classic Indian hack — when the system is rigged, you innovate to recoup your losses.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/16/nx-s1-6079928/india-ghost-houses" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/16 02:01</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ氏主催のG20サミットから得た教訓</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/15/nx-s1-6078237/trump-g20-miami-takeaways" target="_blank" rel="noopener">Takeaways from the Trump-hosted G20 summit</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ大統領は今週フロリダ州で開催されたG20サミットで中心人物となり、自身のマイアミ・ドラル・ゴルフクラブで主催し、ロシアのプーチン大統領を招待して論争を巻き起こした。</p><p>世界の主要経済国を代表する数十人の指導者がトランプ大統領のリゾートに集まり、別のマール・ア・ラーゴで特別夕食会を開き、ロシアのウクライナ戦争、人工知能、貿易といった世界の主要問題について話し合った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかし、トランプ・ブランドの商品や金色の銅像による挨拶など、最初からトランプが自らを世界会議の中心に据えていたことは明らかだった。</p><p>G20サミットから得た重要なポイントは次のとおりです。</p><p>トランプ大統領は、ビデオ会議で登場したプーチン大統領を首脳会談に参加させるが、ウクライナのゼレンシキー大統領は参加させないとの決定に対する批判にもかかわらず、会議終了後に記者会見を開き、ウクライナ戦争終結交渉における自身の役割を精力的に擁護した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Trump was front and center at the G20 summit in Florida this week, which he hosted at his own Miami Doral golf club and stoked controversy by inviting Russian leader Putin.</p><p>Dozens of leaders representing the world's leading economies descended on Trump's resort - and a special dinner at another, Mar-a-Lago, to discuss top global issues such as Russia's war in Ukraine, artificial intelligence and trade.</p><p>But from the very start, from the Trump-branded merchandise and golden statue greeting, it's been clear that Trump placed himself at the very center of the global conference.</p><p>Here are the top takeaways from the G20 summit.</p><p>Trump, who held a press conference at the conclusion of the conference, vigorously defended his role in trying to negotiate the end to the war in Ukraine, despite criticism for his decision to include Putin - who appeared via videoconference - in the summit but not Ukrainian leader Zelenskyy.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/15/nx-s1-6078237/trump-g20-miami-takeaways" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/15 19:43</span>
+    </div>
+
+    
+    <p class="title-ja">米国はエヌビディアのAIチップが中国に流通するのを阻止できるだろうか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/can-the-us-stop-nvidia-s-ai-chips-reaching-china/a-80187471?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Can the US stop Nvidia's AI chips reaching China?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エヌビディアのジェンセン・フアン最高経営責任者（CEO）と、米国当局が中国へのスパイ容疑を疑う女性との不倫をきっかけに、チップメーカーのサプライチェーンに厳しい監視の目が向けられるようになった。</p><p>人工知能（AI）システムに使用されるエヌビディアのハイエンドチップの数十億ドルが、米国政府の禁止令を無視して中国に転用されたとの非難が飛び交い、フアン氏は先月辞任した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>米国の検察当局は、シンガポールに本拠を置くメガスピードが、制限されたNvidiaチップの中国への転用に貢献したと主張している。スパイ疑惑の中心人物であるアリス・ファン氏はジェンセン・ファン氏とは無関係で、以前は同社の幹部だった。メガスピード社は疑惑を否定している。</p><p>フアン氏は投資家やドナルド・トランプ米大統領からの圧力を受けて11日後に復帰したが、エヌビディアのアジアの生産パートナーやデータセンターへの依存は引き続き米議員からの厳しい視線を集めている。</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Nvidia CEO Jensen Huang's affair with a woman suspected by US officials of spying for China has brought intense scrutiny of the chipmaker's supply chain.</p><p>Huang stepped down last month , as accusations flew that billions of dollars of Nvidia's high-end chips used in artificial intelligence (AI) systems were diverted to China in defiance of a US government ban.</p><p>US prosecutors allege that Singapore-based Megaspeed helped divert restricted Nvidia chips to China. Alice Huang, the woman at the center of the espionage allegations who is not related to Jensen Huang, was previously an executive at the company. Megaspeed denies the allegations.</p><p>Although Huang was reinstated 11 days later after pressure from investors and US President Donald Trump, Nvidia's reliance on production partners and data centers in Asia continues to draw scrutiny from US lawmakers.</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/can-the-us-stop-nvidia-s-ai-chips-reaching-china/a-80187471?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/17 04:24</span>
+    </div>
+
+    
+    <p class="title-ja">ニューヨークAG、CEOの不倫についてNVIDIA取締役会を調査</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/economy/2026/12/16/new-york-ag-probes-nvidia-board-on-ceos-affair?traffic_source=rss" target="_blank" rel="noopener">New York AG probes Nvidia board on CEO’s affair</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国の複数の地元メディアによると、ニューヨーク州司法長官レティシア・ジェームスは、エヌビディアの取締役会と経営陣がCEOのジェンセン・フアン氏の不倫について何を知っていたかを調査しているという。</p><p>米国の報道機関が水曜日に報じたところによると、ジェームズ容疑者は先月捜査を開始した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>これは、当時シンガポールに本拠を置くデータセンター会社メガスピード・インターナショナルの幹部だった中国国籍のアリス・ファン（血縁関係なし）と婚外関係があったことをファンが認めた直後の出来事だった。一部の米政府当局者はアリス・ファン氏が中国情報機関と関係があったと信じているが、中国政府はその疑惑を否定している。</p><p>ニューヨークでの捜査は、メディアと話す権限を持たない関係者によってアルジャジーラに認められた。</p><p>事件のニュースが公になると、ジェンセン・フアン氏はCEOを辞任したが、ドナルド・トランプ米大統領が彼の代理として介入したため、11日後に取締役会によってすぐに復帰された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>New York Attorney General Letitia James is investigating what Nvidia’s board and top executives knew of CEO Jensen Huang’s extramarital affairs, according to multiple local media outlets in the United States.</p><p>James launched the investigation last month, US news outlets reported on Wednesday.</p><p>That came on the heels of Huang’s admission that he had an extramarital affair with Alice Huang (no relation), a Chinese citizen who was an executive then with Singapore-based data centre company Megaspeed International. Some US government officials believe that Alice Huang had ties with Chinese intelligence, allegations that Beijing has denied.</p><p>The New York probe has been confirmed to Al Jazeera by a person familiar with it and who is not authorised to speak to the media.</p><p>Once news of the affair became public, Jensen Huang resigned as CEO but was quickly reinstated by the board 11 days later after US President Donald Trump intervened on his behalf.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/economy/2026/12/16/new-york-ag-probes-nvidia-board-on-ceos-affair?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/17 02:46</span>
+    </div>
+
+    
+    <p class="title-ja">ペットのアライグマが保育園で赤ちゃんを殺害、フロリダの夫婦が起訴される</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cxlyl4ey63lqo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Florida couple charged after pet raccoon kills baby at nursery</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フロリダ州の夫婦が、自宅で経営していた保育園でペットのアライグマが生後4か月の赤ちゃんを殺したとして起訴された。</p><p>シンシア・ロー容疑者（43）とロバート・ロー容疑者（42）は、ともに第一級重罪である児童の加重過失致死罪と、重大な身体的危害や外観の損傷を伴う児童放置の罪で起訴された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ハイランズ郡保安官事務所は、月曜日の襲撃は乳児が「長期間放置された」後に起きたと主張した。</p><p>同紙によると、アライグマはシンシア・ローさんの保護下にある13人の子供（全員4歳未満）がいる家を「自由に歩き回っていた」という。</p><p>夫妻は12月22日に公判前審理のため出廷する予定だ。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A couple in Florida has been charged after their pet raccoon killed a four-month-old baby at a nursery they ran at their home.</p><p>Cynthia Roe, 43, and Robert Roe, 42, have both been charged with aggravated manslaughter of a child - a first-degree felony - and child neglect with great bodily harm or disfigurement.</p><p>The Highlands County Sheriff's Office has alleged that Monday's attack occurred after the baby had been "left alone for an extended period of time".</p><p>It said the raccoon had been "free to roam" the house where there were 13 children, all under the age of four, who were under the care of Cynthia Roe.</p><p>The couple are due to appear in court on 22 December for a pretrial hearing.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cxlyl4ey63lqo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/17 02:22</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ米大統領はキューバへの軍事介入を推進する可能性があるだろうか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/could-us-president-trump-push-for-military-intervention-in-cuba/a-80242821?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Could US President Trump push for military intervention in Cuba?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国の雑誌『アトランティック』の最近の記事によると、キューバの上級指導部を交代させる軍事作戦の計画は現在、ドナルド・トランプ大統領とマルコ・ルビオ国務長官の承認を待っているという。ルビオ氏はキューバ移民の息子で、長年この島国の政権交代を主張してきた。</p><p>同誌は「計画に詳しい6人」と話をし、彼らが「早ければ今月中にもゴーサインが出る可能性がある」と示唆したと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>12月初め、ジョン・ラトクリフCIA長官は、今年5月のキューバ訪問中、1月初旬にベネズエラのニコラス・マドゥロ大統領の追放を支援したチームのメンバーが同行しており、明確な警告が発せられたと述べた。</p><p>ラトクリフ氏は年次米国国防会議で「マドゥロ氏に起きたことを自分たちにも起こさせてはいけないというメッセージだった」と語った。</p><p>同氏は、ベネズエラ作戦の背後にいる諜報チームと軍事チームは現在キューバに焦点を当てていると付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>According to a recent article in the US magazine The Atlantic , plans for a military operation to replace Cuba's senior leadership are currently awaiting approval from President Donald Trump and Secretary of State Marco Rubio . Rubio is a son of Cuban immigrants, who has advocated for regime change in the island nation for years.</p><p>The magazine spoke with "six people familiar with the planning," and said they had suggested that the "go-ahead could come as early as this month."</p><p>At the beginning of December, CIA Director John Ratcliffe said that he had been accompanied by a member of the team that helped to oust Venezuelan President Nicolas Maduro in early January during his visit to Cuba in May of this year and a clear warning had been sounded.</p><p>"The message was, don't let what happened to Maduro happen to you," Ratcliffe told an annual US defense conference.</p><p>He added that the intelligence and military team behind the Venezuela operation was now focused on Cuba .</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/could-us-president-trump-push-for-military-intervention-in-cuba/a-80242821?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/15 20:11</span>
+    </div>
+
+    
+    <p class="title-ja">NvidiaのパートナーであるSuper Microがチップ密輸の監視の中でロビー活動を強化</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/15/nx-s1-6078557/nvidia-partner-super-micro-steps-up-lobbying-amid-chip-smuggling-scrutiny" target="_blank" rel="noopener">Nvidia partner Super Micro steps up lobbying amid chip smuggling scrutiny</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>今年、ワシントン政府が先進的なNVIDIA AIチップの流れに対する監視を強化する中、シリコンバレーのサーバーメーカー、スーパーマイクロコンピューターはロビー活動への支出を劇的に増やし、首都で最も影響力のある企業の一部を雇用して輸出管理などの政策を提唱した。</p><p>NPRが調査したロビー活動の開示情報によると、カリフォルニア州サンノゼに本拠を置くこのサーバーメーカーは、禁止されているエヌビディアチップを搭載したサーバーを中国に密輸する共謀罪で元幹部の一部が先週起訴されており、2026年最初の9か月間でロビー活動に約190万ドルを費やし、昨年全体で費やした約1万ドルから増加した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>第1四半期の開示では、同社が輸出管理、人工知能、AIサーバーの問題に関心を持っており、ロビー活動が議会に焦点を当てていたことが示されている。</p><p>提出書類によると、支出の約半分に当たる82万ドルは、ワシントンで最も影響力のある企業であるバラード・パートナーズとインバリアントLLCの一部を雇い、バラード氏が「高度なコンピューティング・ハードウェアに影響を与えるAIデータセンター・インフラストラクチャ政策と輸出管理規制」に関連すると述べた擁護活動に費やしたという。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>As Washington stepped up its scrutiny over the flow of advanced Nvidia AI chips this year, Silicon Valley server maker Super Micro Computer dramatically increased its lobbying spending, hiring some of the capital's most influential firms to advocate on policies including export control.</p><p>The San Jose, Calif.-based server maker, some of whose former executives were indicted last week for conspiring to smuggle servers equipped with banned Nvidia chips to China, spent about $1.9 million lobbying in the first nine months of 2026, up from about $10,000 it spent all of last year, according to lobbying disclosures NPR reviewed.</p><p>Its first-quarter disclosure shows the company was interested in issues of export controls, artificial intelligence and AI servers and that lobbying efforts were focused on Congress.</p><p>Around half of its spending, or $820,000 was spent hiring some of Washington's most influential players, Ballard Partners and Invariant LLC, for advocacy Ballard described as relating to "AI data center infrastructure policy and export control regulations affecting advanced computing hardware," according to the filings.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/15/nx-s1-6078557/nvidia-partner-super-micro-steps-up-lobbying-amid-chip-smuggling-scrutiny" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/17 03:23</span>
+    </div>
+
+    
+    <p class="title-ja">PSGがマメロデ​​ィ・サンダウンズを破り、カタールでのFIFAインターコンチネンタルカップの優勝を維持した</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/sports/2026/12/16/psg-beat-mamelodi-sundowns-to-retain-the-fifa-intercontinental-cup-in-qatar?traffic_source=rss" target="_blank" rel="noopener">PSG beat Mamelodi Sundowns to retain the FIFA Intercontinental Cup in Qatar</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パリ・サンジェルマンは水曜日、南アフリカのマメロディ・サンダウンズを2-0で破り、FIFAインターコンチネンタルカップ2連覇を達成した。</p><p>バルセロナから加入して以来、フェラン・トーレスの今季10ゴール目と終盤のクエンティン・ンジャントゥのゴールは、ルイス・エンリケ率いるチャンピオンズリーグ優勝チームがドーハでタイトルを守るのに十分だった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>PSGは欧州王者として、昔のクラブワールドカップと同様の形式で行われる今大会のタイトルマッチに直接進出した。</p><p>ルイス・エンリケ監督は、ビチーニャ、ジョアン・ネベス、ウォーレン・ザイール＝エメリの中盤トリオに加え、スターフォワードのウスマン・デンベレ、守備の中心選手マルキーニョスとアクラフ・ハキミを起用した強力な先発イレブンを選択した。</p><p>CAFチャンピオンズリーグ優勝者のマメロディは土曜日、コパ・リベルタドーレス王者のブラジルのパルメイラスにPK戦で勝利し、インターコンチネンタルカップ出場権を獲得した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Paris Saint-Germain beat South Africans Mamelodi Sundowns 2-0 on Wednesday to claim their second successive FIFA Intercontinental Cup.</p><p>Ferran Torres’s 10th goal of the season since arriving from Barcelona and a late Quentin Ndjantou strike were enough to ensure Luis Enrique’s Champions League winners held onto their title in Doha.</p><p>As European champions, PSG advanced directly to the title match of the competition, which is played in a similar format to the old Club World Cup.</p><p>Luis Enrique opted for a strong starting XI, featuring a midfield trio of Vitinha, Joao Neves and Warren Zaire-Emery, as well as star forward Ousmane Dembele and defensive stalwarts Marquinhos and Achraf Hakimi.</p><p>CAF Champions League winners Mamelodi claimed their spot in the Intercontinental Cup with a penalty shootout victory over Copa Libertadores champions Palmeiras of Brazil on Saturday.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/sports/2026/12/16/psg-beat-mamelodi-sundowns-to-retain-the-fifa-intercontinental-cup-in-qatar?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/17 00:46</span>
+    </div>
+
+    
+    <p class="title-ja">ゴールドマン・サックスの元銀行員、ガーナ当局者への贈賄罪で米国で10年の懲役刑</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c9rkgy38xz4ko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Ex-Goldman Sachs banker jailed for 10 years in US for bribing Ghanaian officials</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国の裁判所は、発電所取引を確保するためにガーナ当局者に賄賂を贈ったとして米国系ガーナ国籍のアサンテ・クワク・ベルコ氏に懲役10年の判決を下した。</p><p>53歳の元投資銀行家には5万ドル（3万9000ポンド）の罰金と250万ドルの没収も命じられた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>米司法省は、バーコ氏が数百万ドルの収益が見込まれるこのプロジェクトに関連して、複数のガーナ当局者に100万ドル以上の賄賂を支払うことを共謀したと発表した。裁判所は関与した職員の名前は明らかにしなかった。</p><p>検察当局は、バーコ容疑者がゴールドマン・サックスの上級銀行家としての立場とガーナでの人脈を利用してシステムを欺いたと主張した。</p><p>ニューヨーク市東部地区のジョセフ・ノセラ連邦検事は火曜日、「今回の判決は、不正資金洗浄に我が国の金融システムを利用して法の支配を損なうバーコのような悪人が厳しい処罰に直面することを明らかにしている」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A US court has sentenced US-Ghanaian citizen Asante Kwaku Berko to 10 years in prison for bribing Ghanaian officials to secure a power plant deal.</p><p>The 53-year-old former investment banker was also ordered to pay a $50,000 (Â£39,000) fine and forfeit $2.5m.</p><p>The US Department of Justice said Berko conspired to pay more than $1m in bribes to multiple Ghanaian officials in connection with the project, which was expected to generate millions of dollars. The court did not name the officials involved.</p><p>Prosecutors said Berko used his position as a senior banker at Goldman Sachs, and his connections in Ghana, to cheat the system.</p><p>"This sentence makes clear that bad actors like Berko, who undermine the rule of law by cheating and using our financial systems to launder corrupt funds, will face a stiff punishment," US Attorney Joseph Nocella for New York's Eastern District said on Tuesday.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c9rkgy38xz4ko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-17";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
