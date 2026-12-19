@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月20日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/20 00:05</span>
+    </div>
+
+    
+    <p class="title-ja">ルーマニア、NATO国の海域で貨物船3隻を攻撃したとしてロシアを非難</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ck1wrwzzd1vxo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Romania accuses Russia of attacking three cargo ships in Nato country's waters</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ウクライナ支援国に対するロシアのハイブリッド攻撃に対する懸念がヨーロッパ全土で高まる中、NATO国の大統領は、金曜日のルーマニア沖の貨物船3隻に対するドローン攻撃の責任はロシアにあると述べた。</p><p>ニクエオール・ダン大統領は声明で、飛行経路から、原因となった無人機が2014年にロシアが占領したウクライナ半島のクリミアから発射されたことに「疑いの余地はない」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>2022年2月に隣国への本格的な侵攻を開始したロシアは、この地域の商船を標的にしたことを否定している。</p><p>ルーマニア当局者らによると、ウクライナとの国境に近い黒海西部での金曜日の貨物船への攻撃は午前に１回、午後に２回の計３波で行われた。</p><p>報道によると、そのうちの1隻のトルコ人船長は依然として海上で行方不明となっている。最初の機関士は、彼が火災から逃れるために船外に飛び降りたのを目撃したと報告した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russia is to blame for Friday's drone attacks on three cargo ships off the coast of Romania, the Nato country's president has said as concern grows across Europe over Russian hybrid attacks against countries backing Ukraine.</p><p>In a statement, President NicuÈor Dan said that, based on their flight paths, there "is no doubt" that the drones responsible were launched from Crimea, the Ukrainian peninsula Russia occupied in 2014.</p><p>Russia - which launched a full-scale invasion of its neighbour in February 2022 - has denied targeting merchant shipping in the area.</p><p>Romanian officials said Friday's attack on the cargo ships in the western Black Sea, close to the border with Ukraine, came in three waves - one in the morning and two more in the afternoon.</p><p>According to reports, the Turkish captain of one of the ships is still missing at sea. The first engineer reported seeing him jump overboard, to escape a blaze.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ck1wrwzzd1vxo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/19 23:08</span>
+    </div>
+
+    
+    <p class="title-ja">フランス、生活費抗議デモに先立って警察を配備し制限を課す</p>
+    <p class="title-en"><a href="https://www.france24.com/en/france-deploys-police-and-imposes-restrictions-ahead-of-cost-of-living-protests" target="_blank" rel="noopener">France deploys police and imposes restrictions ahead of cost of living protests</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>政治と国際関係の上級講師であるジョセフ・ダウニングがゲストです。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Joseph Downing, Senior Lecturer in Politics and International Relations, is our guest.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/france-deploys-police-and-imposes-restrictions-ahead-of-cost-of-living-protests" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/19 23:07</span>
+    </div>
+
+    
+    <p class="title-ja">ロシアの空爆でウクライナのザポリージャで子供が死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/19/russian-strike-kills-a-child-in-ukraines-zaporizhzhia?traffic_source=rss" target="_blank" rel="noopener">Russian strike kills a child in Ukraine’s Zaporizhzhia</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシアの空爆でウクライナのザポリージャで子供が死亡</p><p>ウクライナ南東部の都市ザポリージャへのロシアの空爆で、５歳の少女が死亡、他３人が負傷した。この攻撃により住宅建物が放火され、医療施設が被害を受けた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian strike kills a child in Ukraine’s Zaporizhzhia</p><p>A five-year-old girl has been killed and three others injured in a Russian airstrike on Ukraine’s southeastern city of Zaporizhzhia. The attack set fire to a residential building and damaged a medical facility.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/19/russian-strike-kills-a-child-in-ukraines-zaporizhzhia?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/19 16:24</span>
+    </div>
+
+    
+    <p class="title-ja">ヴィクトール・オルバンはハンガリーで国家監視という抑圧的な網を編んだ</p>
+    <p class="title-en"><a href="https://www.dw.com/en/viktor-orban-weaved-a-repressive-web-of-state-surveillance-in-hungary/a-80234390?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Viktor Orban weaved a repressive web of state surveillance in Hungary</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ハンガリーの国内諜報機関である憲法擁護局（AH）は、2026年4月に投票で辞任が決まったヴィクトル・オルバン首相を当時の野党指導者が初めて公に批判したわずか数日後の2024年3月、対象者のイニシャルにちなんで名付けられたペテル・マジャル人に関する日刊「MP」報告書の作成を開始したと考えられている。</p><p>情報収集は法的根拠なく実施され、調査結果は適​​切に記録されず、公式ルートも通さずに転送されたと伝えられている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>このことはすべて、12月10日、マジャル国家安全保障問題担当補佐官で現在ハンガリー首相を務めるピーター・トス氏が署名した報告書の中で明らかになった。オルバン氏の最後の任期である2022年から2026年までのAHの活動を調査している。</p><p>7ページにわたる報告書では、AHがマジャール人だけでなく、他の野党政治家、活動家、メディア幹部、著名な影響力者も監視下に置いていることが判明した。ハンガリーの首都ブダペストにある米国大使館を訪問するだけでも、AHの注目を集めたり、デモの登録をされたりする可能性がある。</p><p>しかし、報告書が名前を挙げているのはマジャール人だけだ。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hungary's domestic intelligence service, the Constitution Protection Office (AH), is thought to have started compiling daily "MP" reports, named after the subject's initials, on Peter Magyar in March 2024, just a few days after the then opposition leader first publicly criticized Prime Minister Viktor Orban , who was voted out of office in April 2026.</p><p>The intelligence gathering was conducted without any legal basis, and the findings were reportedly forwarded without being properly logged or going through official channels.</p><p>This was all revealed on December 10 in a report signed by Peter Toth, the national security adviser to Magyar, who is now Hungary's prime minister . It examines the activities of the AH between 2022 and 2026, Orban's last term.</p><p>The seven-page report found that the AH put not only Magyar under surveillance but also other opposition politicians, activists, media executives and well-known influencers. Even a visit to the US Embassy in the Hungarian capital Budapest could draw the AH's attention, or the registration of a demonstration.</p><p>But the only person the report mentions by name is Magyar.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/viktor-orban-weaved-a-repressive-web-of-state-surveillance-in-hungary/a-80234390?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/19 23:15</span>
+    </div>
+
+    
+    <p class="title-ja">アイゼンコット氏、イスラエルは「当面」ガザから離れるつもりはないと語る</p>
+    <p class="title-en"><a href="https://www.france24.com/en/eisenkot-says-israel-won-t-leave-gaza-for-foreseeable-future" target="_blank" rel="noopener">Eisenkot says Israel won't leave Gaza for 'foreseeable future'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ハマス高官は土曜日、ガザ新首相ガディ・アイゼンコットがイスラエル軍が「非常に長期間」ガザに展開し続けると述べた後、ガザでの停戦を無視したと非難した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A senior Hamas official on Saturday accused new Israeli Prime Minister Gadi Eisenkot of disregarding the ceasefire in Gaza after he said Israeli forces would remain deployed there for "a very long time".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/eisenkot-says-israel-won-t-leave-gaza-for-foreseeable-future" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/19 22:41</span>
+    </div>
+
+    
+    <p class="title-ja">ネパールとシリア、平和維持軍兵士の死に対する責任をイスラエルに求める</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/19/nepal-syria-press-israel-for-accountability-over-peacekeepers-deaths?traffic_source=rss" target="_blank" rel="noopener">Nepal, Syria press Israel for accountability over peacekeepers’ deaths</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ネパールとシリア、平和維持軍兵士の死に対する責任をイスラエルに求める</p><p>ネパールとシリアは、今週のシリア南部でのイスラエルの攻撃でネパール平和維持軍員４人が殺害されたことについて、イスラエルの責任を求め、国連主導の独立した調査を求めていると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Nepal, Syria press Israel for accountability over peacekeepers’ deaths</p><p>Nepal and Syria say they are demanding accountability from Israel, and calling for an independent UN-led investigation, into the killing of four Nepali peacekeepers in an Israeli strike in southern Syria this week.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/19/nepal-syria-press-israel-for-accountability-over-peacekeepers-deaths?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/18 18:11</span>
+    </div>
+
+    
+    <p class="title-ja">まれにガザ内部を垣間見たホセ・アンドレス氏、復興は「待ちきれない」と語る</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/18/nx-s1-6083943/jose-andres-gaza-firsthand-account" target="_blank" rel="noopener">After a rare glimpse inside Gaza, José Andrés says reconstruction 'cannot wait'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ワシントン D.C. にある彼のレストランの 1 つであるホセ・アンドレスをご存知の方もいるかもしれません。今週、このシェフは外国特派員が 3 年以上入手できなかったものを提供しました。それは、イスラエル軍の記者ツアーの枠外でのガザ地区での生活の直接の説明です。</p><p>イスラエルは、2023年10月7日のハマス主導の攻撃とその後の戦争以来、外国人ジャーナリストのガザへの独自の立ち入りを禁止しており、パレスチナ人ジャーナリストが領土内の生活を記録することになっている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アンドレス氏はレストラン経営者であると同時に人道主義者でもあり、イスラエル新政府のメンバーと会談する前にガザで2日間過ごした。彼の組織「ワールド・セントラル・キッチン」は、2023年12月にガザで初の公式フィールドキッチンを開設したが、イスラエルの空爆で援助従事者7人が死亡したことを受け、2024年4月に一時的に業務を停止した。</p><p>アンドレス氏のガザへの最近の訪問は、同地域への3度目の訪問となった。両日とも雨が降りました。</p><p>2026年12月16日、ガザ北部で漁民のニーズについて語るホセ・アンドレスさん。 ワールド・セントラル・キッチン キャプションを隠す</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>You may know José Andrés from one of his restaurants in Washington, D.C. This week, the chef offered something foreign correspondents have been unable to obtain for more than three years: a firsthand account of life inside Gaza outside the confines of an Israeli military press tour.</p><p>Israel has barred foreign journalists from entering Gaza independently since the Hamas-led attacks of Oct. 7, 2023, and the ensuing war, leaving Palestinian journalists to document life inside the territory.</p><p>Andrés, as much a humanitarian as a restaurateur, spent two days in Gaza before meeting with members of Israel's new government. His organization, World Central Kitchen, opened its first official field kitchen in Gaza in December 2023 and temporarily suspended operations in April 2024 after Israeli airstrikes killed seven of its aid workers.</p><p>Andrés' latest visit to Gaza was his third trip to the territory. It rained both days.</p><p>José Andrés speaks with fishermen about their needs in northern Gaza on Dec. 16, 2026. World Central Kitchen hide caption</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/18/nx-s1-6083943/jose-andres-gaza-firsthand-account" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/18 04:32</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルとシリアの安全保障協定は需要が高いが、詳細はまだ不明</p>
+    <p class="title-en"><a href="https://www.dw.com/en/israel-syria-security-deal-in-high-demand-but-details-still-unclear/a-80256898?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Israel-Syria security deal in high demand, but details still unclear</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエル軍は水曜日、シリア南部の国連駐屯地を砲撃し、ネパールの国連平和維持軍員４人が死亡、１２人が負傷した。</p><p>イスラエル軍は、軍隊が「不注意で国連施設を攻撃した」とし、調査を行うと発表したが、イスラエル新政府はネパール側に「深い遺憾の意」を表明した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>これは「完全に回避できた悲劇だ」とシリア国連代表イブラヒム・オラビ氏は事件後、カタールを拠点とする報道機関アルジャジーラに語った。オラビ氏は、国連平和維持軍も活動する地域にイスラエル軍が駐留していることは「このような事件が起こる余地を生み出しており、我々は断固として非難する」と述べた。</p><p>シリアでの死者を出した事件は、イスラエル国内の多くの防衛部門の専門家を含む多くの防衛分野の専門家が責任とみなし始めていること、つまりシリア南部の一部地域で進行中のイスラエルの占領に対する新たな論点となる可能性が高い。現在のイスラエル軍の駐留が実際にイスラエルの安全を損なっているのではないかと疑問を抱く人もいる。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israeli troops shelled a UN post in southern Syria on Wednesday, killing four UN peacekeepers from Nepal and injuring 12 others.</p><p>The Israeli military said the troops had "inadvertently struck a UN facility" and that they would investigate, while the new Israeli government expressed "deep regret" to its Nepali counterparts.</p><p>This is "a tragedy that [was] fully avoidable," Syria’s representative to the UN, Ibrahim Olabi, told Qatar-based news outlet Al Jazeera after the incident. Israeli troop presence in areas where UN peacekeepers also operate "creates room for incidents like this to happen, which we absolutely condemn," Olabi said.</p><p>The deadly incident in Syria is likely to count as another point against what many defense sector experts, including many from inside Israel , are starting to see as a liability — that is, the ongoing Israeli occupation of some parts of southern Syria. Some are asking whether the presence of Israeli troops there is now actually undermining Israeli security.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/israel-syria-security-deal-in-high-demand-but-details-still-unclear/a-80256898?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/19 21:37</span>
+    </div>
+
+    
+    <p class="title-ja">中国プレミア上映中止を受け、『デューン』配給会社が衣装デザイナーのコメントを謝罪</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c6y80857zv9no?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Dune distributor apologises for costume designer's comments after China premiere cancelled</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>『デューン：パート 3』の中国の配給会社は、北京でのプレミア上映が中止されたことを受けて、映画の衣装デザイナーが行ったコメントについて謝罪した。</p><p>同映画を配給するレジェンダリー・イーストは、インタビューによって引き起こされた「誤解」を遺憾に思うと述べ、これはデザイナーの「個人的な芸術的解釈」であり、映画の立場や内容を反映したものではないと付け加えた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>中国のいくつかの都市の映画館も事前上映を中止したが、正式公開日以降もチケットは現在も入手可能だ。</p><p>レジェンダリー・エンターテインメントの子会社であるレジェンダリー・イーストは、「できるだけ早く続編の取り決めをまとめ、中国の視聴者に本作を披露するために関係者と積極的に連絡を取っている」と述べた。</p><p>同社は「常に中国の法律や規制、文化的伝統、視聴者の感情を尊重し、中国市場を高く評価してきた」とし、この問題には「最大限の誠意を持って」対処すると付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Chinese distributor of Dune: Part Three has apologised for comments made by the film's costume designer, after the premiere in Beijing was cancelled.</p><p>Legendary East, which distributes the film, said it regretted the "misunderstanding" caused by an interview, adding that this was the designer's "personal artistic interpretation" and did not reflect the film's stance or content.</p><p>Cinemas in several Chinese cities have also pulled advance screenings, though tickets are still currently available for after the official release date.</p><p>Legendary East, a subsidiary of Legendary Entertainment, said it was "actively communicating with relevant parties to finalise the follow-up arrangements as soon as possible and present this work to Chinese audiences".</p><p>The company added it had "always respected China's laws and regulations, cultural traditions and audience sentiments, and highly valued the Chinese market" and that it would handle the matter "with the utmost sincerity".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6y80857zv9no?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/19 13:47</span>
+    </div>
+
+    
+    <p class="title-ja">エルニーニョが深刻な干ばつを煽り、フィジーで災害状態が拡大</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cknv4v5pg1leo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Fiji extends state of disaster as El Niño fuels severe drought</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エルニーニョが南太平洋の島国全土に深刻な干ばつを引き起こしているため、フィジーは国家災害状態をさらに30日間延長した。</p><p>水の供給も脅威にさらされており、国内で監視されている水源の65％以上が危険なレベルにある。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この異常気象現象は、太平洋の一部で平均よりも高い海面水温によって引き起こされ、地球規模の風、熱、降雨パターンの変化を引き起こします。現在のエルニーニョは記録上最強である。</p><p>フィジー国家災害リスク管理評議会の助言を受けて、閣議が1月16日までの措置を継続することを承認した後、シティブニ・ラブカ首相は金曜日に延長を発表した。</p><p>フィジー政府は、「現在進行中のエルニーニョ干ばつが危機の基準に達している」と述べ、11月18日に全国規模の災害状態を宣言した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Fiji has extended a national state of disaster for a further 30 days as El NiÃ±o fuels a severe drought across the South Pacific island nation.</p><p>Water supplies are also under threat, with more than 65% of the country's monitored sources at critical levels.</p><p>The extreme weather phenomenon is driven by warmer than average sea surface temperatures in parts of the Pacific Ocean, triggering changes in global wind, heat and rainfall patterns. The current El NiÃ±o is the strongest on record.</p><p>Prime Minister Sitiveni Rabuka announced the extension on Friday after cabinet approved keeping the measure in place until January 16, following advice from Fiji's National Disaster Risk Management Council.</p><p>The Fijian government said the "ongoing El NiÃ±o drought has reached crisis thresholds", prompting the declaration of a nationwide state of disaster on 18 November.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cknv4v5pg1leo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/19 12:10</span>
+    </div>
+
+    
+    <p class="title-ja">日本、「強い危機感」を受けて防衛費の大幅増額を承認</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c804w4evprzko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Japan approves major defence spending boost in response to 'strong sense of crisis'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>日本政府は、ますます「複雑かつ厳しい」地域環境に対応するため、記録的な防衛費の増額を承認した。</p><p>国家安全保障戦略の大規模な見直しの一環である新５カ年計画には、現在の2022年予算に比べて54％増となる66兆3000億円（3,210億ポンド）の軍事支出が含まれている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>高市早苗首相は金曜日、これは「強い危機感」から来たものであり、現在の戦略は「急速に変化する世界においてもはや日本の国益を守ることはできない」と述べた。</p><p>計画では、中国は日本の「最大の戦略的課題」であると述べた。これに対し中国政府は、東京が地域の平和を脅かし、戦後の平和憲法に違反していると非難した。</p><p>日本政府は、この増額により安全保障支出の総額が現在の2％水準から2031年までに国内総生産（GDP）比3％になると発表しており、これ自体は前回予算の約2倍である。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Japan's government has approved a record defence spending boost, in response to an increasingly "complex and severe" regional environment.</p><p>The new five-year plan, which is part of a major national security strategy overhaul, includes 66.3 trillion yen (Â£321bn) in military spending, a 54% increase on the current 2022 budget.</p><p>On Friday, Prime Minister Sanae Takaichi said it came from a "strong sense of crisis", and that current strategies "no longer safeguard Japan's national interests in a rapidly changing world".</p><p>The plan said China was Japan's "greatest strategic challenge". In response, Beijing accused Tokyo of threatening regional peace and violating its pacifist postwar constitution.</p><p>The Japanese government said the increase would bring the total security spending to 3% of GDP by 2031, from its current level of 2%, which itself was about double of the preceding budget.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c804w4evprzko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/18 23:51</span>
+    </div>
+
+    
+    <p class="title-ja">中国、日本に台湾への「一線を越えないよう」警告</p>
+    <p class="title-en"><a href="https://www.dw.com/en/china-warns-japan-to-stop-crossing-the-line-on-taiwan/a-80263067?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">China warns Japan to 'stop crossing the line' on Taiwan</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>日本が今週台湾と新たな経済枠組み協定に署名したことに中国は激怒し、日本に対し「一線を越えることをやめ」、自治島の主権をめぐる中国の主張に異議を唱えることをやめるよう要求した。</p><p>中国の非難は、フロリダでのG20サミットで日本の高市早苗首相と中国の習近平国家主席が短いやりとりを交わした数日後に行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>一部の人は、彼らの交流を、1年以上にわたる緊張を経て二国間関係が回復傾向にあるかもしれないという兆候と解釈している。中国と日本は2025年11月、高市氏が日本の国会で中国による台湾武力占領の試みは日本にとって「存立危機事態」であると明記し、日本政府に自衛隊を使用する憲法上の権利を認めるとの声明を発表して以来、対立してきた。</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p><p>中国政府の公式見解は、台湾は中国の一部であり、中央政府によって管理されるべきであり、この目標を達成するには武力行使も選択肢の一つである、というものである。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>China reacted angrily to Japan signing a new economic framework agreement with Taiwan this week, demanding that Tokyo "stop crossing the line" and stop challenging Beijing's claims over the sovereignty of the self-ruled island.</p><p>The rebuke from China comes just days after a brief exchange between Japanese Prime Minister Sanae Takaichi and Chinese President Xi Jinping at the G20 summit in Florida.</p><p>Some have interpreted their interaction as a sign that bilateral relations might be on the mend after more than a year of tensions. China and Japan have been at odds since November 2025 , when Takaichi made a statement in the Japanese parliament specifying that a Chinese attempt to take Taiwan by force would be a "survival-threatening situation" for Japan, granting Tokyo the constitutional right to use its Self-Defense Forces .</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p><p>Beijing's official perspective is that Taiwan is a part of China and should be controlled by the central government, with the use of force being one option to achieve this goal.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/china-warns-japan-to-stop-crossing-the-line-on-taiwan/a-80263067?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/19 23:20</span>
+    </div>
+
+    
+    <p class="title-ja">キューバでは米国の石油封鎖に直面して太陽光発電推進が加速</p>
+    <p class="title-en"><a href="https://www.france24.com/en/in-cuba-solar-power-drive-accelerates-in-face-of-us-oil-blockade" target="_blank" rel="noopener">In Cuba, solar power drive accelerates in face of US oil blockade</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>キューバでは太陽がライフラインとなっており、危機に陥った共産主義の統治するこの島がワシントンによる石油封鎖に対処しようとする中、太陽エネルギーへの移行が本格化している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The sun has become a lifeline in Cuba, where the transition to solar energy has been jumpstarted as the crisis-wracked Communist-run island tries to cope with the oil blockade imposed by Washington.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/in-cuba-solar-power-drive-accelerates-in-face-of-us-oil-blockade" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/19 12:33</span>
+    </div>
+
+    
+    <p class="title-ja">法律専門家らによると、新たな法律が制定されても、新たなエプスタインファイルの公開は不確実な道筋に直面している</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cwx2e25pp62vo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Release of new Epstein files faces uncertain path even with new law, legal experts say</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ政権は、性犯罪者故ジェフリー・エプスタインに関する追加フ​​ァイルの公開を遅らせたり阻止したりする可能性がある長期にわたる法廷闘争の基礎を整えている。</p><p>議会はドナルド・トランプ大統領の拒否権を無効にしてさらなる記録の公開を強制する法律を制定したにもかかわらず、不名誉な投資家の性犯罪とその後の自殺に関する暴露文書が近いうちに公開される可能性は低いと法律アナリストらはBBCに語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トッド・ブランシュ米国司法長官はすでに、法の「一部」が違憲であると主張し、法廷闘争を示唆している。</p><p>トランプ大統領もソーシャルメディアでこの措置を「災害」であり「明らかに憲法違反」であると非難した。</p><p>ブランシュ氏は記者団に対し、この法律は被害者のプライバシーを危険にさらす可能性があると述べ、記録開示をめぐる紛争を巡りFBIと司法省職員を刑事責任にさらす規定に政権が異議を唱える可能性があると示唆した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Trump administration is laying the groundwork for a lengthy court battle that could delay or block the release of additional files related to late sex offender Jeffrey Epstein.</p><p>Despite Congress overriding President Donald Trump's veto to enact a law forcing the release of more records, it's unlikely any revelatory documents on the disgraced financier's sex crimes and subsequent suicide will be released anytime soon, legal analysts told the BBC.</p><p>US Attorney General Todd Blanche has already threatened a court battle, arguing "parts" of the law were unconstitutional.</p><p>Trump has also denounced the measure on social media, calling it a "disaster" and "patently UNCONSTITUTIONAL".</p><p>Blanche told reporters that the law could jeopardise victims' privacy and suggested the administration might challenge provisions that expose FBI and Department of Justice officials to criminal liability over disputes involving the disclosure of records.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cwx2e25pp62vo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/19 04:17</span>
+    </div>
+
+    
+    <p class="title-ja">議会がトランプ大統領の拒否権を無効にした後、エプスタインファイルはどうなるのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/what-will-happen-to-epstein-files-after-congress-overrides-trump-veto/a-80264884?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">What will happen to Epstein files after Congress overrides Trump veto?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプは再び歴史に名を残した。2026年12月17日ほど、米国大統領の拒否権が議会でこれほどの大差で覆されたことはかつてなかった。</p><p>下院では415対５で投票が行われた。上院では98対１。野党の民主党員だけでなく、1月に新議会が召集されるまで依然として両院で過半数を維持しているトランプ大統領自身の共和党員も含め、圧倒的多数が今回はトランプ大統領が間違っていると信じているようだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p><p>2019年に刑務所で亡くなった虐待者で金融家の故ジェフリー・エプスタイン氏と、彼の人身売買・性的虐待ネットワークに関連したスキャンダルに関して言えば、分断は共和党と民主党の間ではなく、善と悪の間にあると共和党議員トーマス・マッシーは述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Donald Trump has once again made history: Never before had a US presidential veto been overridden by such a wide margin in Congress as on December 17, 2026.</p><p>In the House of Representatives, the vote was 415 to five; in the Senate, 98 to one. It seems as if an overwhelming majority, not only of the opposition Democrats but also of Trump's own Republicans , who still have a majority in both houses until the new Congress is convened in January, believe Trump is wrong this time.</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p><p>When it comes to the scandal related to the late abuser and financier Jeffrey Epstein, who died in jail in 2019, and his human trafficking and sexual abuse network, the divide is not between Republicans and Democrats , but between good and evil, Republican representative Thomas Massie said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/what-will-happen-to-epstein-files-after-congress-overrides-trump-veto/a-80264884?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/18 19:00</span>
+    </div>
+
+    
+    <p class="title-ja">ブラジルでデータセンターがブームになる中、気候への影響を心配するブラジル人もいる</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/18/nx-s1-6071035/brazil-us-tech-data-centers-natural-gas" target="_blank" rel="noopener">As data centers boom in Brazil, some Brazilians worry about climate impacts</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>サンパウロはデータセンター開発者にとって重要な目的地です。政府が天然ガスで稼働するデータセンターに減税を与えることを検討している中、ブラジルの気候変動擁護団体は警鐘を鳴らしている。ライアン・ケルマン/NPR キャプションを隠す</p><p>サンパウロ – サンパウロの丘陵地帯に、カリフォルニアに本拠を置くエクイニクスのデータセンターが、有刺鉄線を張ったフェンスの向こうにそびえ立っている。マイクロソフト、グーグル、アマゾンもブラジルで最も人口の多い都市にデータセンターを点在させている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>これら米国のハイテク企業は、世界中でデータセンターの建設を拡大し、強化している。ラテンアメリカでは、データセンターの主な建設先はブラジルです。</p><p>その主な理由は、再生可能電力の期待です。水力、太陽光、風力エネルギーが豊富なブラジルの電力構成は約 87% が再生可能エネルギーです。ブラジルに本拠を置くシンクタンク、E+ Energy Transition Instituteのエグゼクティブディレクター、ロザナ・サントス氏は、これは持続可能性の目標を掲げるテクノロジー企業にとって魅力的だと語る。</p><p>「再生可能性の高い送電網内にデータセンターを設置すると、排出量は少なくなります」とサントス氏は言う。 「これがデータセンターを惹きつけることはわかっています。」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>São Paulo is a key destination for data center developers. As the government considers giving tax breaks to data centers running on natural gas, Brazilian climate advocates are sounding the alarm. Ryan Kellman/NPR hide caption</p><p>SAO PAULO – In a hilly neighborhood in São Paulo, a data center from California-based Equinix looms behind a fence with barbed wire on top. Microsoft, Google, and Amazon also have data centers scattered across Brazil's most populous city.</p><p>These U.S. tech companies are expanding and ramping up data center construction all over the world. In Latin America, the leading destination for data centers is Brazil.</p><p>The main reason is the promise of renewable power. With plentiful hydropower, solar, and wind energy, Brazil's electricity mix is roughly 87% renewable energy. That's enticing for tech companies with sustainability goals, says Rosana Santos, executive director at the Brazil-based think tank E+ Energy Transition Institute.</p><p>"When you install a data center in a very renewable grid, then you have less emissions," Santos says. "We know that this attracts data centers."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/18/nx-s1-6071035/brazil-us-tech-data-centers-natural-gas" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/19 21:58</span>
+    </div>
+
+    
+    <p class="title-ja">ジャンセンのIPL退団でパンジャブ・キングスは「窮地に陥った」とポンティング監督が語る</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/sports/2026/12/19/marco-jansen-indian-premier-league-cricket-ipl-ricky-ponting-punjab-kings?traffic_source=rss" target="_blank" rel="noopener">Jansen’s IPL exit left Punjab Kings ‘in the lurch’, says coach Ponting</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パンジャブ・キングスのヘッドコーチ、リッキー・ポンティングは、南アフリカのオールラウンダー、マルコ・ジャンセンがインディアン・プレミア・リーグ（IPL）から撤退し、フランチャイズを「暗礁に乗り上げた」と語った。</p><p>ジャンセンはパンジャーブ州に残留したにもかかわらず、11月30日にIPLからの引退を発表し、仕事量のバランスをとり、精神的健康を優先し、家でより多くの時間を過ごすために83万ドルの契約を放棄することを選択した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>パンジャブ州はジャンセンを7000万インドルピー（76万ドル）で引き留め、今月のミニオークションでニュージーランドの高速ボウラートレント・ボールトと5200万インドルピー（56万ドル）で契約した。</p><p>土曜日にアデレードで行われたオーストラリア対ニュージーランドの2回目のテスト中に、元オーストラリア主将ポンティングはトリプルMの解説で「マルコ・ジャンセンが我々を少し窮地に追いやったことを考えると、新しいボールを持ったボウラーが必要だった」と語った。</p><p>ポンティング氏は、辞退を決めて以来ヤンセンから連絡はなかったが、オーストラリア人選手はマネージャーと「数回」話したと付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Punjab Kings head coach Ricky Ponting said South African all-rounder Marco Jansen ⁠had ⁠left the franchise “in the lurch” by pulling out of the Indian Premier League (IPL).</p><p>Jansen ⁠announced his retirement from the IPL on November 30 despite being retained by Punjab, and opted to forgo his $830,000 contract to balance ⁠his workload, prioritise his mental wellbeing and spend more time at home.</p><p>Punjab, who had retained Jansen for 70 million Indian rupees ($760,000), then signed New Zealand fast bowler Trent Boult for 52 ‌million Indian rupees ($560,000) at the mini auction this month.</p><p>“We needed a new-ball bowler, considering that Marco Jansen left us in the lurch a bit,” former Australia captain Ponting said on Triple M commentary, during the second test between Australia and New Zealand in Adelaide on ⁠Saturday.</p><p>Ponting added that while he had not heard from Jansen since his decision to withdraw, the Australian spoke to his manager “a few times”.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/sports/2026/12/19/marco-jansen-indian-premier-league-cricket-ipl-ricky-ponting-punjab-kings?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/19 21:34</span>
+    </div>
+
+    
+    <p class="title-ja">ニジェール：マハミド系アラブ人の追放により、すべての人にとって将来が不透明になる</p>
+    <p class="title-en"><a href="https://www.dw.com/en/niger-expulsion-of-mahamid-arabs-leaves-future-uncertain-for-all/a-80265914?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Niger: Expulsion of Mahamid Arabs leaves future uncertain for all</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ザカリヤ・アリさんは50年以上もの間、ニジェール南部のビニン・カゾエ村を本当の故郷と考えていたが、ニジェール軍事政権が今年末までに内陸国からの退去をコミュニティに命じるまで続いた。</p><p>「期限が発表されて以来、当局は私たちのコミュニティのメンバーの逮捕を開始し、一部は非公開の場所に連行されました。場合によっては、逮捕された人々の家がその後取り壊されることもあります」とザカリヤ氏はDWに語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>そのコミュニティとは半遊牧民のマハミド・アラブ部族で、彼らは過去一週間でニジェールから事実上大挙して追い出され、近隣諸国で自活することになった。</p><p>「私たちのほとんどはニジェールに持ち物を置き去りにして、ほとんど何も持たずに到着しました。」</p><p>ザカリヤさんは自身の証言を共有し続け、コミュニティーのメンバーの捜索と逮捕が続いていること、さらに多くの人々が国境を越えて主にナイジェリアに押し寄せるよう治安部隊がニジェール南部の乾燥地帯を捜索しているとの情報を得ていることを強調した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>For over 50 years, Zakariyah Ali had been considering the village of Birnin Kazoe in southern Niger as his true home — until Niger's military junta ordered his community to leave the landlocked country by the end of this year.</p><p>"Since the deadline was announced, authorities have begun arresting members of our community, with some being taken to undisclosed locations. In some cases, the houses of those arrested are subsequently demolished," Zakariyah told DW.</p><p>That community is the semi-nomadic tribe of Mahamid Arabs, who have effectively been pushed out of Niger en masse during the past week, and left to fend for themselves in neighboring countries.</p><p>"Most of us left our belongings behind in Niger, and arrived with virtually nothing."</p><p>Zakariyah continued sharing his account, highlighting that searches for and arrests of his community members continue, and that he has been informed of security forces scouring through the arid lands of southern Niger for more people to push across borders — chiefly into Nigeria.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/niger-expulsion-of-mahamid-arabs-leaves-future-uncertain-for-all/a-80265914?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-20";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
