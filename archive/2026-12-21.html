@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月21日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/20 23:42</span>
+    </div>
+
+    
+    <p class="title-ja">プーチン大統領のクリミア橋への新たな攻撃で鉄道交通が停止、ウクライナが発表</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cxnvvyqjeldzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Fresh strikes on Putin's Crimean Bridge halt rail traffic, Ukraine says</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ウクライナ参謀本部は、ロシアと占領下のクリミアを結ぶ重要な橋へのさらなる攻撃により、クリミア半島への鉄道交通が「完全に停止」したと述べた。</p><p>ウクライナ軍は橋のアーチと鉄道部分で一晩中「多段階」作戦を実施したと声明で述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ロシアが設置したこの地域の責任者は、ウクライナが空襲で200機以上の無人機とミサイルを発射したと述べた。当局が構造物の損傷を検査しているため、橋を渡るサービスは停止されている。</p><p>今回の攻撃は、ウクライナ軍による橋への長期にわたる一連の攻撃の一環であり、クリミアを孤立させ、ロシアにとって軍事的に無力なものにする広範な戦略の一環である。</p><p>金曜日、ウクライナのドローンがケルチ橋としても知られるこの構造物の踏切を一時的に停止させた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Further strikes on a key bridge connecting Russia to occupied Crimea have "completely halted" rail traffic to the peninsula, Ukraine's General Staff has said.</p><p>Ukrainian forces carried out a "multi-stage" operation overnight on the bridge's arch and railway portion, it said in a statement.</p><p>The Russian-installed head of the region said Ukraine had launched more than 200 drones and missiles in the raid. Services across the bridge have been suspended as officials inspect the structure for damage.</p><p>The latest strikes are part of a long series of attacks on the bridge by Ukrainian forces - part of a wider strategy to isolate Crimea and make it militarily useless to Russia.</p><p>On Friday Ukrainian drones temporarily stopped rail crossings on the structure - also known as the Kerch bridge.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cxnvvyqjeldzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/20 23:12</span>
+    </div>
+
+    
+    <p class="title-ja">教皇、クリスマスに向けたキューバ捕虜解放とウクライナ停戦の取り組みを歓迎</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/20/g-s1-160583/pope-welcomes-christmas-initiatives-of-cuba-prisoner-release-and-ceasefire-in-ukraine" target="_blank" rel="noopener">Pope welcomes Christmas initiatives of Cuba prisoner release and ceasefire in Ukraine</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月20日日曜日、バチカンのサンピエトロ広場を見下ろすスタジオの窓からアンジェラスの正午の祈りを唱えながら祝福を伝える教皇レオ14世。アンドリュー・メディキーニ/AP キャプションを隠す</p><p>ローマ-ローマ法王レオ14世は日曜日、クリスマス恩赦で数百人の捕虜を釈放するというキューバの決定を歓迎し、発表されたロシアによる連休中のウクライナでの停戦が恒久的な平和につながるかもしれないとの期待を表明した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>レオは毎週日曜正午の祝福の終わりにこのコメントを述べた。これは、週末に行われるバチカンのクリスマス祝賀会を主宰する前の最後の祝福だ。</p><p>アメリカの法王は、金曜日のロシアのウラジーミル・プーチン大統領との電話会談後にドナルド・トランプ大統領が発表したウクライナのクリスマスと新年の2回の停戦を歓迎した。</p><p>「銃が本当に沈黙するよう、これまでの約束が守られることを願っている」とレオ氏は語った。 「戦争で疲弊した人々が安らぎを見出し、信者たちが恐れることなく典礼に参加できますように。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Pope Leo XIV delivers his blessing as he recites the Angelus noon prayer from the window of his studio overlooking St.Peter's Square, at the Vatican, Sunday, Dec. 20, 2026. Andrew Medichini/AP hide caption</p><p>ROME — Pope Leo XIV on Sunday welcomed Cuba's decision to release hundreds of prisoners in a Christmas pardon and expressed hope that the announced Russian ceasefires in Ukraine over the holidays might lead to lasting peace.</p><p>Leo made the comments at the close of his weekly Sunday noon blessing, his last before he presides over the Vatican's festive Christmas celebrations at the end of the week.</p><p>The American pope welcomed the pair of ceasefires over Christmas and New Year's in Ukraine that President Donald Trump announced following a call Friday with Russian President Vladimir Putin.</p><p>"I hope that the commitments made will be honored so that the guns may truly fall silent," Leo said. "May the people, exhausted by the war, find some peace, and may the faithful participate in liturgical celebrations without fear.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/20/g-s1-160583/pope-welcomes-christmas-initiatives-of-cuba-prisoner-release-and-ceasefire-in-ukraine" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/20 22:44</span>
+    </div>
+
+    
+    <p class="title-ja">🔴 フランス当局は政治家や報道機関を狙った攻撃を阻止したと内務大臣が発言</p>
+    <p class="title-en"><a href="https://www.france24.com/en/france/20261220-french-interior-minister-nunez-says-foiled-terrorist-plot-targeted-political-figures-and-media-outlets" target="_blank" rel="noopener">🔴 French authorities foiled attack targeting political figures and media outlets, interior minister says</a></p>
+    
+
+    
+
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/france/20261220-french-interior-minister-nunez-says-foiled-terrorist-plot-targeted-political-figures-and-media-outlets" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/20 22:05</span>
+    </div>
+
+    
+    <p class="title-ja">ロシアによるザポリージャ攻撃で4人死亡。ウクライナ、クリミア橋を再び攻撃</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/20/russian-attacks-on-zaporizhzhia-kill-4-ukraine-attacks-crimea-bridge-again?traffic_source=rss" target="_blank" rel="noopener">Russian attacks on Zaporizhzhia kill 4; Ukraine attacks Crimea bridge again</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ヴォロディミル・ゼレンスキー大統領は、ウクライナ南東部の都市ザポリージャに対するロシアの攻撃で4人が死亡、65人が負傷したと発表した。</p><p>ロシアは一夜にして南部都市ニコポルの鉄道、リウネ地方北西部の移動通信インフラ、ザポリージャの変電所など７地域の標的を攻撃したと同氏は日曜日のＸに書いた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>一方、ウクライナは日曜日、併合されたクリミアとロシアを結ぶ象徴的なケルチ橋に対して新たな攻撃を行った。</p><p>2014年に併合した半島を管理するロシア当局者セルゲイ・アクショーノフ氏はマックスメッセンジャーで、ウクライナはすでに損傷した橋への最近の攻撃で200機以上の無人機とミサイルを発射したと語った。</p><p>「敵は再びクリミア橋を攻撃した」とアクショーノフ氏は語った。 「現在交通は停止しております。」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian attacks on the southeastern Ukrainian city of Zaporizhzhia have killed four people and wounded 65, President Volodymyr Zelenskyy said.</p><p>Russia struck targets in seven regions overnight, including the railway in the southern city of Nikopol, mobile communications infrastructure in the northwestern Rivne region, and a substation in Zaporizhzhia, he wrote on X on Sunday.</p><p>Meanwhile, Ukraine staged a new attack on the symbolic Kerch Bridge linking annexed Crimea to Russia on Sunday.</p><p>Ukraine fired more than 200 drones and missiles in the latest assault on the already-damaged bridge, Sergei Aksyonov, Russia’s official administering the peninsula it annexed in 2014, said on the Max messenger.</p><p>“The enemy has once again attacked the Crimean Bridge,” Aksyonov said. “Traffic is currently suspended.”</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/20/russian-attacks-on-zaporizhzhia-kill-4-ukraine-attacks-crimea-bridge-again?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/20 23:58</span>
+    </div>
+
+    
+    <p class="title-ja">テヘラン近郊で爆発、暗殺容疑で２人死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/20/explosion-near-tehran-kills-two-in-suspected-assassination?traffic_source=rss" target="_blank" rel="noopener">Explosion near Tehran kills two in suspected assassination</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イランの首都近郊で車両が爆発し、２人が死亡した。イランのメディアは、米国とイスラエルとの戦争が続く中、標的を絞った暗殺だと報じた。</p><p>テヘラン西65キロ（28マイル）のサファダシュトで日曜日に起きた爆発で、「知識ベースの企業」の「上級専門家」と男性の運転手が死亡したと、半官営タスニム通信が報じた。それ以上の詳細は報告されていない。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この事件は、戦争中のイラン科学者や技術専門家の一連の暗殺事件の数カ月後に発生し、イラン政府はイスラエルの仕業だと主張した。</p><p>イランの半国営ファルス通信は、殺害された人々のうちの1人が専門的な技術業務に携わる民間企業の経営者であると特定した。</p><p>爆発により火災が発生し、近くにいた別の車両に延焼したと報告した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A vehicle has exploded near Iran’s capital, killing two people in what Iranian media have described as a targeted assassination amid the country’s ongoing war with the United States and Israel .</p><p>The blast on Sunday in Safadasht, 65km (28 miles) west of Tehran, killed a “senior expert” with a “knowledge-based company” as well as the man’s driver, the semi-official Tasnim news agency reported. No further details were reported.</p><p>The incident comes months after a series of assassinations of Iranian scientists and technical experts during the war that Tehran has blamed on Israel.</p><p>Iran’s semi-official Fars news agency identified one of those killed as the manager of a private company engaged in specialised technical work.</p><p>It reported that a fire triggered by the explosion had spread to another vehicle nearby.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/20/explosion-near-tehran-kills-two-in-suspected-assassination?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/20 23:38</span>
+    </div>
+
+    
+    <p class="title-ja">数万人のヒズボラ支持者がベイルート中心部で大規模な抗議活動を行う</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cq3dd9xlz8x9o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Tens of thousands of Hezbollah supporters stage mass protest in central Beirut</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>政府との対立が激化する中、レバノンの武装組織ヒズボラの支持者数万人がベイルート中心部の抗議活動に参加した。</p><p>群衆は政府本部近くで同団体の黄旗とイスラエルとの戦争で死亡した戦闘員の写真を振った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この抗議活動は、レバノン国家とのここ20年近くで最悪の対立の最中に起こった。</p><p>ヒズボラは当局が武装解除を明言しているため、政府が同組織に対して下した決定を覆すことを望んでいる。</p><p>ベイルートでは日曜日、ヒズボラが最近主催した最大規模のデモの一環として、群衆がシュプレヒコールを上げたり、亡き指導者ハッサン・ナスララの写真を掲げたりした。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Tens of thousands of supporters of the Lebanese armed group Hezbollah have joined a protest in central Beirut, as a stand-off with the government intensifies.</p><p>The crowds waved the group's yellow flag - and pictures of fighters killed in wars against Israel - near the government's headquarters.</p><p>The protest comes amid the worst confrontation with the Lebanese state in almost two decades.</p><p>Hezbollah wants the government to reverse decisions it has taken against the group, as the authorities vow to disarm it.</p><p>In Beirut on Sunday, crowds chanted and carried pictures of Hezbollah's late leader Hassan Nasrallah, as part of one of the largest demonstrations organised by the group recently.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cq3dd9xlz8x9o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/20 20:04</span>
+    </div>
+
+    
+    <p class="title-ja">パリはテルアビブとの二国間関係の復活を目指す</p>
+    <p class="title-en"><a href="https://www.france24.com/en/paris-seeks-to-revive-bilateral-relations-with-tel-aviv" target="_blank" rel="noopener">Paris seeks to revive bilateral relations with Tel Aviv</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルは、ガディ・アイゼンコット首相の新政権が近年特に緊張が高まった関係の雪解けを模索している中、フランスのトップ外交官が日曜日にエルサレムを訪問すると発表した。ノーガ・タルノポルスキーがエルサレムから生中継です。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israel said that France's top diplomat will visit Jerusalem on Sunday as Prime Minister Gadi Eisenkot's new government seeks a thaw in relations that have grown especially tense in recent years. Noga Tarnopolsky is live from Jerusalem.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/paris-seeks-to-revive-bilateral-relations-with-tel-aviv" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/20 15:27</span>
+    </div>
+
+    
+    <p class="title-ja">アイゼンコット首相就任以来、イスラエル最大規模の抗議活動に数千人が集結</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/20/nx-s1-6086718/israels-biggest-protest-eisenkot" target="_blank" rel="noopener">Thousands gather for Israel's biggest protest yet since Prime Minister Eisenkot took office</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月20日日曜日、テルアビブでガディ・アイゼンコット首相の政府に対する抗議活動中、高速道路を封鎖する火災の隣で発煙筒を振る右翼デモ参加者。アリエル・シャリット/AP キャプションを隠す</p><p>エルサレム - イスラエルの新首相ガディ・アイゼンコットは日曜日、前任のベンヤミン・ネタニヤフ首相の支持者らによる大規模デモ中に勃発し、警察官とデモ参加者50人以上が負傷した暴力行為を非難した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>テルアビブで土曜夜の抗議活動は、アイゼンコット氏が今月初めに大統領に就任して以来最大の反政府デモとなった。ネタニヤフ首相は新政府を不当なものと呼び、同氏の宗教的・国家主義的支持層が新政府に反対して結集するよう奨励した。</p><p>土曜日の抗議活動中、デモ参加者は主要幹線道路を封鎖し、放火し、警察と衝突した。</p><p>これまでの抗議活動の一部では法執行機関に対する暴力も発生し、特にイスラエルのアラブ国民を標的とし、「アラブ人に死を」のシュプレヒコールも含まれていた。イスラエルの人口の約20％はアラブ人またはパレスチナ人であると自認しており、彼らは歴史的な数で投票に参加し、アラブ主導の政党が新政府樹立において間接的とはいえ重要な役割を果たしている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A right-wing demonstrator waves a flare next to a fire blocking a highway during a protest against Prime Minister Gadi Eisenkot's government in Tel Aviv, Sunday, Dec. 20, 2026. Ariel Schalit/AP hide caption</p><p>JERUSALEM — Israel's new prime minister, Gadi Eisenkot, on Sunday condemned the violence that erupted during a mass demonstration by supporters of his predecessor, Benjamin Netanyahu, in which more than five dozen police and protesters were injured.</p><p>The Saturday night protest in Tel Aviv was the largest anti-government demonstration since Eisenkot took office earlier this month. Netanyahu has called the new government illegitimate and encouraged his religious and nationalist base to rally against it.</p><p>Demonstrators blocked a major highway, set fires and clashed with police during Saturday's protest.</p><p>Some of the previous protests also saw violence against law enforcement and especially targeted Israel's Arab citizens, including with chants of "Death to Arabs." About 20% of Israel's population identifies as Arab or Palestinian, and they turned out at the polls in historic numbers, giving Arab-led parties a crucial if indirect role in the formation of the new government.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/20/nx-s1-6086718/israels-biggest-protest-eisenkot" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/21 00:03</span>
+    </div>
+
+    
+    <p class="title-ja">ロヒンギャ、タイの無人島で「身代金目的で拘束」</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/20/rohingya-held-for-ransom-on-uninhabited-thai-island?traffic_source=rss" target="_blank" rel="noopener">Rohingya ‘held for ransom’ on uninhabited Thai island</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロヒンギャ、タイの無人島で「身代金目的で拘束」</p><p>タイの観光地クラビ近くの無人島で、ロヒンギャ民族を含むバングラデシュとミャンマー出身の100人以上が発見された。当局は身代金目的で身柄を拘束されていると考え、人身売買の捜査を開始した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Rohingya ‘held for ransom’ on uninhabited Thai island</p><p>More than 100 people from Bangladesh and Myanmar, including ethnic Rohingya, have been found on an uninhabited island near Thailand’s tourist hotspot of Krabi. Authorities believe they were being held for ransom and have launched an investigation into human trafficking.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/20/rohingya-held-for-ransom-on-uninhabited-thai-island?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/20 22:33</span>
+    </div>
+
+    
+    <p class="title-ja">インドネシアのクリスマス歓声が宗教の自由への懸念を覆い隠す</p>
+    <p class="title-en"><a href="https://www.france24.com/en/christmas-cheer-in-indonesia-masks-fears-for-religious-freedom" target="_blank" rel="noopener">Christmas cheer in Indonesia masks fears for religious freedom</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ジャカルタの市場では、ヒジャブを着た女性たちがクリスマスに向けて見掛け倒しやサンタ帽を売っているが、これは世界最大のイスラム教徒が多数を占める国における宗教的寛容の表れであり、批評家らは痛ましい現実を隠していると主張している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hijab-clad women sell tinsel and Santa hats for Christmas at a market in Jakarta -- a show of religious tolerance in the world's largest Muslim-majority country that critics say hides a painful reality.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/christmas-cheer-in-indonesia-masks-fears-for-religious-freedom" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/20 21:52</span>
+    </div>
+
+    
+    <p class="title-ja">パキスタンのリモートワーカーの労働権の欠如を企業が悪用</p>
+    <p class="title-en"><a href="https://www.dw.com/en/companies-exploit-lack-of-labor-rights-for-remote-workers-in-pakistan/a-80253549?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Companies exploit lack of labor rights for remote workers in Pakistan</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>シャーラ・アーメッドが前の金曜日にチームに割り当てられたタスクの準備をするためにラップトップに座ったのは、イスラマバードの真夜中過ぎでした。彼女が始める前に、彼女の雇用主からメールが届きました。彼女はそれを開けました。それは彼女の雇用が直ちに打ち切られるという正式な通知だった。挙げられた理由は単純で、「原因はない」というものだった。</p><p>「私は子供のところに行って寝かせ、金曜日に与えられた仕事の準備をしました。そしてこの解雇メールを受け取りました」とアーメッドさんはDWに語った。 「これまでに何の事前通知も警告も受けていませんでした。」</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アーメドさんは、米国とカナダに拠点を置く会社で 2 年半働いていました。その夜、彼女と同僚 5 人が同時に同じメールを受け取りました。退職金や業績評価はなく、経営陣や人事担当者との直接の会話もありませんでした。</p><p>「私たちは1か月分の追加給与を受け取っただけで、他には何も受け取っていません」と彼女は語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>It was past midnight in Islamabad when Shahla Ahmed sat down at her laptop to prepare for a task her team had been assigned the previous Friday. Before she could begin, an email arrived from her employer. She opened it. It was a formal notice that her employment had been terminated, effective immediately. The reason listed was simply: no cause.</p><p>"I went to my child and let him sleep, then I prepared for the task we were given on Friday and then I received this termination email," Ahmed told DW. "I had not received any prior notice or any warning before this."</p><p>Ahmed had worked for a company based in the United States and Canada for two and a half years. That night, she and five of her colleagues received the same email simultaneously. There was no severance package, no performance review, no direct conversation with management or human resources.</p><p>"We just received one month's extra salary and nothing else," she said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/companies-exploit-lack-of-labor-rights-for-remote-workers-in-pakistan/a-80253549?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/20 14:26</span>
+    </div>
+
+    
+    <p class="title-ja">オーストラリア内務省がサイバー攻撃の最新波に見舞われる</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqp8686d0k52o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Australia's Home Affairs department hit in latest wave of cyber-attacks</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>オーストラリア内務省は、「限られた数の非中核オンラインサービスに影響を与えている」としているサイバー事件に対応している。</p><p>サイバーセキュリティを担当する政府部門は日曜日、調査が続いている間、予防措置として一部のオンラインフォームとポータルをオフラインにしたと発表した。声明では、どのサービスが影響を受けたかについては明らかにされていない。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ここ数週間、オーストラリアの組織を狙った一連のサイバー攻撃のさなかに発生した。</p><p>影響を受けるのはウールワース、Kマート、コールズ、アルディなどの大手小売業者のほか、オーストラリア郵便、ナショナル・オーストラリア銀行（NAB）、連邦政府や州政府の部門などだ。</p><p>同省は声明で、「人々が影響を受けるサービスに引き続きアクセスできるよう、可能であれば代替措置が講じられている」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Australia's Department of Home Affairs is responding to a cyber-incident which it says is "affecting a limited number of non-core online services".</p><p>The government department, which is responsible for cyber-security, said on Sunday that, as a precaution, it had taken some online forms and portals offline while investigations continued. The statement didn't specify which services had been impacted.</p><p>It comes amid a series of cyber-attacks targeting Australian organisations in recent weeks.</p><p>Those affected include major retailers, including Woolworths, Kmart, Coles, and Aldi, along with Australia Post, National Australia Bank (NAB), and federal and state government departments.</p><p>The department said in a statement that, "where possible, alternative arrangements have been put in place to allow people to continue accessing affected services".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqp8686d0k52o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/20 23:28</span>
+    </div>
+
+    
+    <p class="title-ja">米上院、共和党が過半数を失う前に100人以上のトランプ大統領候補を承認</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261220-us-senate-confirms-more-than-100-trump-nominees-before-gop-loses-majority-to-democrats" target="_blank" rel="noopener">US Senate confirms more than 100 Trump nominees before GOP loses majority</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国上院は日曜日、来年1月に民主党に議場の主導権を奪われるのを前に、共和党がポストの補充を急ぐ中、ドナルド・トランプ大統領の行政府候補者100人以上を承認した。民主党はこれまでのところ、過半数のトランプ大統領候補への対応戦略についてほとんど沈黙を保っているが、司法による承認は少なくなりそうだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The US Senate on Sunday confirmed more than 100 of President Donald Trump’s executive branch nominees, as Republicans rush to fill posts before losing control of the chamber to Democrats in January of next year. Democrats have so far been largely quiet about their strategy for handling Trump nominees in the majority but will likely make fewer judicial confirmations.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261220-us-senate-confirms-more-than-100-trump-nominees-before-gop-loses-majority-to-democrats" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/20 22:13</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ政権、ソマリア難民の国外追放に動く：なぜ警戒を強めるのか？</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/20/trump-admin-moves-to-deport-somali-refugees-why-has-it-raised-alarm?traffic_source=rss" target="_blank" rel="noopener">Trump admin moves to deport Somali refugees: Why has it raised alarm?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国は、難民として入国したがまだ永住権を取得していない4,400人以上のソマリア人に対して国外退去手続きを開始すると発表した。</p><p>この措置は国家安全保障上の懸念を理由に、ドナルド・トランプ大統領政権によって金曜日に発表された。これは、ソマリア人コミュニティを「ゴミ」と呼んだトランプ大統領による度重なる攻撃を受けてのことだった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>国土安全保障省は2月、8万人のソマリア系住民が暮らすミネソタ州ミネアポリスで「史上最大規模の移民取締り作戦」を開始した。反移民作戦は、米国人2名が連邦職員によって殺害されたことを受けて中止された。</p><p>この発表は、トランプ大統領が2025年1月に大統領に復帰して以来強化してきた大規模な第三国国外追放の動きに沿ったものである。公式データによると、何万人もの移民や亡命希望者が関係のない国に強制送還されている。</p><p>ソマリア難民の国外追放が権利団体からの警戒を招いたのはなぜですか?私たちが知っていることは次のとおりです。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The United States has announced that it will initiate deportation proceedings against more than 4,400 Somali nationals who entered the country as refugees but have not yet acquired permanent residency.</p><p>The move was announced on Friday by President Donald Trump’s administration, citing national security concerns. It followed repeated attacks on the Somali community by Trump, who has called its members “garbage”.</p><p>In February, the Department of Homeland Security launched its “largest immigration enforcement operation ever” in Minneapolis, Minnesota, which is home to 80,000 people of Somali descent. The anti-immigrant operation was called off after two US citizens were killed by federal officers.</p><p>The announcement fits into the sweeping third-country deportation drive Trump has stepped up since returning to office in January 2025. Official data showed tens of thousands of immigrants and asylum seekers have been deported to countries they have no ties to.</p><p>Why has the deportation of Somali refugees raised alarm from rights organisations? Here’s what we know:</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/20/trump-admin-moves-to-deport-somali-refugees-why-has-it-raised-alarm?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/20 05:38</span>
+    </div>
+
+    
+    <p class="title-ja">メラニア・トランプ大統領夫人、共和党のエプスタイン疑惑を「嘘」と発言</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c6wy4y2m19vdo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">First Lady Melania Trump calls Republican's Epstein allegations 'lies'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>メラニア・トランプ大統領夫人は、エプスタインのファイルには彼女に関する恥ずかしい情報が含まれていると証拠もなしに推測した共和党議員が「根拠のない嘘」を広めていると述べた。</p><p>土曜日に珍しいソーシャルメディアへの投稿で、彼女はトーマス・マッシーに「真実を語ることを学ぶ」ようにと語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>長年大統領を批判してきたケンタッキー州の共和党員マッシー氏は、ドナルド・トランプ大統領が故性犯罪者に関するファイルの公開に抵抗しているのは、大統領夫人に関する恥ずかしい情報が含まれていたためだと述べた。</p><p>「あなたの告発とほのめかしは嘘です」と、上下両院が大統領の拒否権を無効にして司法省にさらなるエプスタインファイルの公開を強制した数日後、彼女は書いた。</p><p>メラニア・トランプ氏の投稿は続けて、「この問題に関する私の声明は何ヶ月も前から公開されている。読んでみてください。真実を伝えることを学びましょう」と続けた。 「あなたには何百万ページも自由に使えます。根拠のない嘘を実際に支持するのであれば、私についてのあなたの主張を証明する一節を引用してください。」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>First Lady Melania Trump has said a Republican congressman who speculated without evidence that the Epstein files contain embarrassing information about her is spreading "baseless lies".</p><p>In a rare social media post on Saturday, she told Thomas Massie to "learn to tell the truth".</p><p>Massie, a Kentucky Republican who has long-criticised the president, had said Donald Trump was resisting allowing files relating to the late sex offender to become public because they contained embarrassing information about the first lady.</p><p>"Your accusations and innuendo are lies," she wrote, days after both chambers of Congress overrode a presidential veto to force the justice department to release more Epstein files.</p><p>"My statement regarding this issue has been public for months. Read it. Learn to tell the truth," Melania Trump's post went on to say. "You have millions of pages at your disposal. Quote a single passage that proves your point about me if you actually stand behind your baseless lies."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6wy4y2m19vdo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/19 04:17</span>
+    </div>
+
+    
+    <p class="title-ja">議会がトランプ大統領の拒否権を無効にした後、エプスタインファイルはどうなるのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/what-will-happen-to-epstein-files-after-congress-overrides-trump-veto/a-80264884?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">What will happen to Epstein files after Congress overrides Trump veto?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプが再び歴史に名を残した。2026年12月17日ほど、米国大統領の拒否権が議会でこれほどの大差で覆されたことはかつてなかった。</p><p>下院では415対５であった。上院では98対１。野党の民主党員だけでなく、1月に新議会が召集されるまで依然として両院で過半数を維持しているトランプ大統領自身の共和党員も含め、圧倒的多数が今回はトランプ大統領が間違っていると信じているようだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p><p>2019年に刑務所で亡くなった虐待者で金融家の故ジェフリー・エプスタイン氏と、彼の人身売買・性的虐待ネットワークに関連したスキャンダルに関して言えば、分断は共和党と民主党の間ではなく、善と悪の間にあると共和党議員トーマス・マッシーは述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Donald Trump has once again made history: Never before had a US presidential veto been overridden by such a wide margin in Congress as on December 17, 2026.</p><p>In the House of Representatives, the vote was 415 to five; in the Senate, 98 to one. It seems as if an overwhelming majority, not only of the opposition Democrats but also of Trump's own Republicans , who still have a majority in both houses until the new Congress is convened in January, believe Trump is wrong this time.</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p><p>When it comes to the scandal related to the late abuser and financier Jeffrey Epstein, who died in jail in 2019, and his human trafficking and sexual abuse network, the divide is not between Republicans and Democrats , but between good and evil, Republican representative Thomas Massie said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/what-will-happen-to-epstein-files-after-congress-overrides-trump-veto/a-80264884?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/20 21:33</span>
+    </div>
+
+    
+    <p class="title-ja">スーダンでドローン攻撃、民間人13人死亡、人権団体発表</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/20/drone-attack-in-sudan-kills-13-civilians-rights-group-says?traffic_source=rss" target="_blank" rel="noopener">Drone attack in Sudan kills 13 civilians, rights group says</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>スーダンの南ダルフール州ニヤラ市で、ドローン攻撃により子供４人を含む民間人１３人が死亡したと人権団体が発表した。</p><p>スーダンの人権団体「緊急弁護士」は日曜、西部地域で土曜日に避難民キャンプ内のサッカー場がドローンで攻撃されたと発表した。スーダン軍は民兵組織の迅速支援部隊（RSF）との戦争中に攻撃を実行したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>国連人道問題調整事務所は、土曜日のニヤラへのドローン攻撃により、避難民キャンプの市場への攻撃も含め、数十人の民間人が死亡、数百人以上が負傷したと発表した。</p><p>スーダン国軍（SAF）はこの報道についてコメントしていない。</p><p>アルジャジーラのアルミグダッド・アルハイド記者はオムドゥルマンからの報道で、今回の空爆は、特に民兵組織の行政拠点であるニヤラを標的とした、RSFに対するSAFの空軍作戦が数カ月に渡って激化している最中に行われたと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A drone attack has killed 13 civilians, including four children, in the city of Nyala in Sudan’s South Darfur State, a rights group says.</p><p>Emergency Lawyers, a Sudanese rights group, said on Sunday that a drone attacked a football pitch in a displacement camp on Saturday in the western region. It said Sudan’s military carried out the attack during its war with the paramilitary Rapid Support Forces (RSF).</p><p>The United Nations Office for the Coordination of Humanitarian Affairs said drone attacks on Nyala on Saturday reportedly killed dozens of civilians and wounded hundreds more, including a strike on a market in a displacement camp.</p><p>The Sudanese armed forces (SAF) has not commented on the reports.</p><p>Al Jazeera’s Almigdad Alruhaid, reporting from Omdurman, said the strikes came during a months-long intensification of an SAF air campaign against the RSF, especially targeting Nyala, the paramilitary’s administrative hub.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/20/drone-attack-in-sudan-kills-13-civilians-rights-group-says?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/20 07:27</span>
+    </div>
+
+    
+    <p class="title-ja">内戦真っ只中のスーダン・ダルフール地方内部からの稀な報道</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/19/nx-s1-6081490/rare-reporting-from-inside-sudans-darfur-region-amid-civil-war" target="_blank" rel="noopener">Rare reporting from inside Sudan's Darfur region amid civil war</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>NPRのフェリックス・コントレラス氏がAP特派員サム・メドニック氏とスーダンのダルフール地方からの最近の報道について語ります。</p><p>NPR プログラミングのトランスクリプトの精度と可用性は異なる場合があります。トランスクリプト テキストは、エラーを修正したり、音声の更新に一致させるために改訂される場合もあります。音声は、元の放送または出版後に編集される場合があります。 NPR の番組の信頼できる記録は音声記録です。 NPR のプラットフォームと製品には、サードパーティによって作成されたプログラムも含まれていることに注意してください。 NPR はそのコンテンツのトランスクリプトを保証できず、一部のトランスクリプトは自動ツールまたはその他のツールを使用して作成される場合があります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>NPR's Felix Contreras speaks with AP correspondent Sam Mednick about her recent reporting from the Darfur region of Sudan.</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/19/nx-s1-6081490/rare-reporting-from-inside-sudans-darfur-region-amid-civil-war" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-21";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
