@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月22日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/22 02:50</span>
+    </div>
+
+    
+    <p class="title-ja">サイバー攻撃が急増する中、ECBは緊急用の現金を自宅に保管するよう国民に警告</p>
+    <p class="title-en"><a href="https://www.france24.com/en/business/20261221-ecb-warns-people-to-keep-emergency-cash-at-home-as-cyberattacks-surge" target="_blank" rel="noopener">ECB warns people to keep emergency cash at home as cyberattacks surge</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>AIを利用したサイバー攻撃の急増を受け、欧州中央銀行は月曜日、銀行やその他の金融機関に対し脆弱性を修正するよう呼び掛け、緊急事態に備えて「限られた量の現金」を自宅に保管すべきだと警告した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>People should keep "a limited amount of cash at home" for an emergency, the European Central Bank warned on Monday as it urged banks and other financial institutions to fix vulnerabilities after a surge in AI-powered cyberattacks.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/business/20261221-ecb-warns-people-to-keep-emergency-cash-at-home-as-cyberattacks-surge" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/22 02:08</span>
+    </div>
+
+    
+    <p class="title-ja">ロシア、セルビアの工場爆発に関与で非難</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/21/russia-accused-of-involvement-in-deadly-serbia-factory-blasts?traffic_source=rss" target="_blank" rel="noopener">Russia accused of involvement in deadly Serbia factory blasts</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシア、セルビアの工場爆発に関与で非難</p><p>伝えられるところによると、米国の諜報機関はロシアの軍事情報機関であるGRUとセルビアでの死者を出した爆発との関連性を示唆しており、ベオグラードが捜査への国際協力を求める中、ロシア政府は関与を否定するよう促されている。この爆発により16人が死亡、1,800人以上が負傷した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russia accused of involvement in deadly Serbia factory blasts</p><p>US intelligence reportedly links Russia’s military intelligence agency, the GRU, to deadly blasts in Serbia, prompting Moscow to deny involvement as Belgrade seeks international help with the investigation. The explosions killed 16 people and injured more than 1,800.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/21/russia-accused-of-involvement-in-deadly-serbia-factory-blasts?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/21 22:08</span>
+    </div>
+
+    
+    <p class="title-ja">欧州捜査当局、セルビアによる致死的爆発の原因究明を支援</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cvrllr2w18n0o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">European investigators to help Serbia establish cause of deadly explosion</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>欧州の捜査官と検察チームは、今月初めにベオグラード近くの軍需工場で起きた爆発事故の原因究明を支援するため、月曜日にセルビアに到着する予定だ。</p><p>12月12日にバリエの工場で起きた災害では16人が死亡、1,700人以上が負傷した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>米メディアの報道は、米情報機関が爆発の背後にはロシアの軍事諜報機関が関与していると考えていると示唆した。</p><p>ロシア政府はこれまで、関与の主張は「まったく根拠がない」と述べ、ロシアにも捜査への参加を求めるべきだと述べた。</p><p>セルビアが捜査の主力を担い、欧州の刑事司法協力機関であるユーロジャストのチームが、欧州各地での妨害行為の疑いとドローン攻撃の比較を支援する。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A team of European investigators and prosecutors are set to arrive in Serbia on Monday to help establish the cause of a deadly explosion at a munitions plant near Belgrade earlier this month.</p><p>The disaster at the factory at BariÄ on 12 December killed 16 people and injured more than 1,700.</p><p>A US media report has suggested US intelligence believes Russia's military spy agency was behind the explosion.</p><p>Moscow, which has previously described claims of involvement as "entirely groundless", has said Russia should also be asked to participate in the investigation.</p><p>Serbia will handle the main thrust of the investigation and a team from Eurojust - the European agency for cooperation on criminal justice - will help compare suspected sabotage and drone attacks from elsewhere in Europe.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cvrllr2w18n0o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/21 04:05</span>
+    </div>
+
+    
+    <p class="title-ja">ウクライナのホロドモール生存者102歳、飢餓で家族を失ったことを思い出す</p>
+    <p class="title-en"><a href="https://www.dw.com/en/ukrainian-holodomor-survivor-102-remembers-losing-family-to-famine/a-80266975?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Ukrainian Holodomor survivor, 102, remembers losing family to famine</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ミハイロ・ルデンコさんは102歳ですが、最近では杖なしではうまく歩くことができません。しかし、彼は今でもミツバチの世話をすることができ、私たちが話している間、彼は3リットルの蜂蜜の入った瓶を取り出しました。 「贈り物もせずに帰らせるわけにはいかなかった」と彼は言う。</p><p>ルデンコは、1924 年 10 月 7 日、ウクライナ東部ポルタヴァ地方のノヴォオレクサンドリヴカ村で生まれました。彼は生涯のほぼすべてをここで過ごしましたが、幼少期の記憶は今でもトラウマとして残っています。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼の若い頃は、ウクライナの歴史の中で最も困難な時期の一つ、ホロドモールとして知られる 1932 年と 1933 年の飢餓と重なっていました。当時わずか8歳だったルデンコさんは一命を取り留めたが、多くの家族を餓死で失った。</p><p>それ以来、多くの国や国際機関が、独裁者ヨシフ・スターリンの下でのソ連の経済政策の結果生じた飢餓を、ウクライナ国民に対する大量虐殺であると認めた。</p><p>飢餓が起こる前、ルデンコ家は牛、馬、牛 2 頭、ロバ 1 頭を飼う農場を所有しており、食べるものは十分にありました。ルデンコさんは両親と2歳下の妹と一緒にそこに住んでいた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Mykhailo Rudenko is 102 years old, and these days he can't walk that well without his cane. But he's still able to look after his bees, and during our talk he brings out a 3-liter jar of honey. "I couldn't let you leave without a gift," he says.</p><p>Rudenko was born October 7, 1924, in the village of Novooleksandrivka, in the Poltava region in eastern Ukraine . He has spent almost his entire life here but memories of his childhood remain traumatic to this day.</p><p>His youth coincided with one of the most difficult periods in Ukrainian history, a famine in 1932 and 1933 known as the Holodomor. Rudenko was just 8 years old at the time and survived, but he lost many family members to starvation.</p><p>Many countries and international organizations have since recognized the famine, which arose as a result of Soviet economic policies under dictator Joseph Stalin, as a genocide against the Ukrainian people.</p><p>Before the famine, the Rudenko family owned a farm, with a cow, a horse, two oxen and a donkey, and had enough to eat. Rudenko lived there with his parents and his sister, who was two years younger.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/ukrainian-holodomor-survivor-102-remembers-losing-family-to-famine/a-80266975?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/22 03:41</span>
+    </div>
+
+    
+    <p class="title-ja">ベンヤミン・ネタニヤフ首相は復帰できるだろうか？</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/inside-story/2026/12/21/will-benjamin-netanyahu-be-able-to-make-a-comeback?traffic_source=rss" target="_blank" rel="noopener">Will Benjamin Netanyahu be able to make a comeback?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエル新政府に対する大規模な抗議活動が拡大している。</p><p>ベンヤミン・ネタニヤフ首相の支持者らは、ガディ・アイゼンコット首相の連立政権を「不当」と呼んでいる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>では、何が右翼デモを引き起こしているのでしょうか？</p><p>アベド・アブー・シャデ – 元ヤッファ市議会パレスチナ代表</p><p>ミッチェル・バラク – イスラエル外務省のベンヤミン・ネタニヤフ元補佐官</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Mass protests against the new Israeli government are growing.</p><p>Supporters of Benjamin Netanyahu are calling Prime Minister Gadi Eisenkot’s coalition “illegitimate”.</p><p>So, what’s driving the right-wing demonstrations?</p><p>Abed Abou Shhadeh – Former representative for Palestinians on the Jaffa City Council</p><p>Mitchell Barak – Former aide to Benjamin Netanyahu at the Israeli Foreign Ministry</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/inside-story/2026/12/21/will-benjamin-netanyahu-be-able-to-make-a-comeback?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/22 02:34</span>
+    </div>
+
+    
+    <p class="title-ja">レバノン：マクロン大統領、フランス平和維持軍を訪問</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261221-lebanon-macron-visits-french-peacekeepers" target="_blank" rel="noopener">Lebanon: Macron visits French peacekeepers</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>🇱🇧 🇫🇷 フランスのエマニュエル #マクロン大統領 は12月21日、 #レバノン のフランス平和維持軍を訪問した。彼の訪問は、レバノン政府と #ヒズボラ の間の緊張が高まる中で行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>🇱🇧 🇫🇷 French President Emmanuel #Macron visited French peacekeepers in #Lebanon on December 21. His trip comes amid heightened tension between the Lebanese government and #Hezbollah.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261221-lebanon-macron-visits-french-peacekeepers" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/21 22:36</span>
+    </div>
+
+    
+    <p class="title-ja">なぜイランのトップ大学はランキングで順位を落としているのでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-are-iran-s-top-universities-slipping-in-the-rankings/a-80270011?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why are Iran's top universities slipping in the rankings?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>少なくともイラン当局が推進した説によれば、イランの大学は 1990 年代後半から 2010 年代後半にかけて驚くべき進歩を遂げた。</p><p>彼らは、1997年にはイランの研究者が年間約1,000本の論文を発表し、2018年にはその数が5万本に達したという事実を指摘している。同時に、批判者らは、研究者が国外に流出し、大学が疑わしい理由で教員を解雇し、多くの学生が研究の継続を妨げられていると主張した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>現在、イランで最も有名な大学のいくつかが国際ランキングで地位を失いつつある。</p><p>テヘラン大学は今年、2027年のQSアジア大学ランキングで21位下がって114位となり、大陸のトップ100の大学から脱落した。同じくテヘランにあるシャリフ工科大学は124位から130位に後退した。イラン南部のシラーズ大学は２４１位から３０３位に下がった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Iran 's universities made incredible strides between the late 1990s and the late 2010s — at least according to the narrative pushed by the Iranian authorities.</p><p>They point to the fact that, in 1997, Iranian researchers published about 1,000 papers a year, with that number reaching 50,000 in 2018. At the same time, critics argued that researchers were leaving the country, universities were dismissing faculty members for dubious reasons and many students had been barred from continuing their studies.</p><p>Now, several of Iran's best-known universities are losing ground in international rankings.</p><p>The University of Tehran fell 21 places this year to 114th place in the 2027 QS Asia University Rankings , dropping out of the top 100 universities on the continent. Sharif University of Technology, also located in Tehran, slipped from 124th to 130th. Shiraz University in southern Iran fell from 241st to 303rd.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-are-iran-s-top-universities-slipping-in-the-rankings/a-80270011?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/20 22:41</span>
+    </div>
+
+    
+    <p class="title-ja">ヒズボラ支持者らが反政府抗議活動のためベイルートに殺到</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/20/g-s1-160581/hezbollah-supporters-stream-into-beirut-anti-government-protest" target="_blank" rel="noopener">Hezbollah supporters stream into Beirut for anti-government protest</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月20日、日曜日、レバノンのベイルートで行われているレバノン政府に対する抗議活動中、ヒズボラの支持者たちが故ヒズボラ指導者サイード・ハッサン・ナスルラの肖像画を掲げ、スローガンを叫ぶ。ハッサン・アンマル/AP キャプションを隠す</p><p>ベイルート－レバノンの過激派組織ヒズボラの支持者数千人は日曜日、両陣営間の権力闘争が激化する中、ここ数週間で最大規模の反政府デモをベイルートで開催した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>車両はレバノン全土からベイルート中心部になだれ込み、政府の建物からわずか数百メートル（ヤード）のところに集まった。これは、ナワフ・サラーム首相の政府がヒズボラの武器輸送押収事件を国家安全保障犯罪に関わる事件の審理を担当する同国の最高裁判所に付託することを決定して以来、同組織への最大の支援表明となった。</p><p>イラン支援団体は、爆発物の輸送はレバノン南部の一部を占領するイスラエル軍に対して使用することを目的としていたと主張し、政府に返還を要求した。ヒズボラの指導者や議員らは、今回のデモをイスラム教シーア派コミュニティの存続を賭けた闘争だと描いている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hezbollah supporters hold portraits of the late Hezbollah leader Sayyed Hassan Nasrallah as they shout slogans during ongoing protests against the Lebanese government in Beirut, Lebanon, Sunday, Dec. 20, 2026. Hassan Ammar/AP hide caption</p><p>BEIRUT — Thousands of supporters of the Lebanese militant group Hezbollah on Sunday held their largest anti-government demonstrations in weeks in Beirut as a power struggle between the two sides intensifies.</p><p>Vehicles streamed into central Beirut from across Lebanon, gathering just hundreds of meters (yards) from government buildings. It was the biggest show of support for the group since Prime Minister Nawaf Salam's government decided to refer the case of a seized Hezbollah weapons shipment to the country's highest court responsible for hearing cases involving national security crimes.</p><p>The Iran-backed group says the shipment of explosives was intended for use against Israeli troops occupying parts of southern Lebanon, and demanded that the government return it. Hezbollah leaders and legislators have portrayed the demonstrations as a struggle for the survival of the Shiite Muslim community.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/20/g-s1-160581/hezbollah-supporters-stream-into-beirut-anti-government-protest" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/22 01:54</span>
+    </div>
+
+    
+    <p class="title-ja">タイ、人身売買業者のキャンプ発見後、無人島で240人の移民を発見</p>
+    <p class="title-en"><a href="https://www.france24.com/en/asia-pacific/20261221-thailand-finds-240-migrants-on-uninhabited-islands-after-discovery-of-traffickers-camp" target="_blank" rel="noopener">Thailand finds 240 migrants on uninhabited islands after discovery of traffickers' camp</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>タイ警察は月曜、タイの人気観光地クラビ沖の島でバングラデシュ人が大半を占める別の移民グループを救出したと発表した。人身売買業者から身代金目的で数点が押収されていたとされる別の島で、有刺鉄線で囲まれた仮設ジャングルキャンプから男性２人が逃走した数日後のことだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Thai police on Monday said they rescued another group of migrants, most of them Bangladeshis, on an island off the popular Thai tourist destination of Krabi, days after two men escaped a makeshift jungle camp with a barbed-wire perimeter on another island where scores were allegedly held for ransom by traffickers.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/asia-pacific/20261221-thailand-finds-240-migrants-on-uninhabited-islands-after-discovery-of-traffickers-camp" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/22 00:54</span>
+    </div>
+
+    
+    <p class="title-ja">中国、AIチップの輸出を制限する米国の法律に対抗する措置を誓約</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqp88nw0nxyyo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">China vows measures against US laws to restrict AI chip exports</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>半導体大手エヌビディアの不祥事を受け、米国議会が中国政府の高度AIチップへのアクセスを制限する新法を採決する中、中国は「断固たる措置」を取ると表明した。</p><p>この法案は、米国のAIチップを搭載した機器を製造する国に規制を課し、規制国への密輸を防ぐために企業に半導体を追跡する義務を課すことになる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>エヌビディアのジェンセン・ファン最高経営責任者（ＣＥＯ）が中国スパイの疑いのある実業家と関係を持っていたことが明らかになり、先端チップが中国に不法転用されているとの米国の懸念が高まった。</p><p>中国は米国を「国家安全保障の概念を過度に拡大」し、輸出規制を「乱用」していると非難した。</p><p>中国外務省報道官は「中国は主権、安全保障、発展利益を断固として守り、中国企業の正当な権利と利益を守るために断固たる措置を講じる」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>China says it will take "resolute measures" as US Congress votes on new laws to restrict Beijing's access to advanced AI chips, following the scandal at semiconductor giant Nvidia.</p><p>The legislation would impose controls on countries that build equipment containing US AI chips, and requirements for firms to track semiconductors to prevent smuggling to restricted nations.</p><p>Concern in the US that advanced chips have been illegally diverted to China deepened when it emerged that Nvidia chief executive, Jensen Huang, had an affair with a businesswoman suspected of being a Chinese spy.</p><p>China accused the US of "overstretching the concept of national security" and "abuse" of export controls.</p><p>A spokesperson for China's Foreign Ministry said: "China will take resolute measures to firmly safeguard its sovereignty, security and development interests, and to protect the legitimate rights and interests of Chinese enterprises."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqp88nw0nxyyo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/21 22:44</span>
+    </div>
+
+    
+    <p class="title-ja">なぜアジアは致命的な鉱山事故に悩まされ続けるのか</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-asia-continues-to-struggle-with-deadly-mining-accidents/a-80270270?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why Asia continues to struggle with deadly mining accidents</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドの西ベンガル州にあるチナクリ炭鉱で12月に起きた死者を出した爆発事故は、世界で最も人口の多いこの国の鉱山の安全性について新たな議論を引き起こした。</p><p>当局によると、鉱山の深部での浸水により救助活動が妨げられており、これまでに回収された遺体はわずか36体だという。鉱山所有者イースタン・コールフィールズ・リミテッド（ECL）は死者数を50人と推定しており、鉱山労働者8人が依然として行方不明となっている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この鉱山はコール・インディアの子会社である国営ECLが所有しているが、民間請負業者のInnovative Mining Projects Private Limited（IMPPL）による収益分配協定に基づいて運営されている。</p><p>ECL の予備調査では、石炭採掘中にメタンガスが蓄積していることが指摘されました。</p><p>インドの放送局NDTVによると、鉱山で雇用されている労働者らは以前にメタンガス漏れを報告していたが、「彼らの懸念は無視された」という。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The deadly December explosion at the Chinakuri coal mine in India 's West Bengal state has triggered a renewed debate about mine safety in the world's most populous country.</p><p>Only 36 bodies have been recovered so far, as flooding in the deeper sections of the mine hampers rescue efforts, say officials. Mine owner Eastern Coalfields Limited (ECL) puts the death toll at 50, with eight miners still missing.</p><p>The mine is owned by state-run ECL, a subsidiary of Coal India, but operated under a revenue-sharing arrangement by private contractor Innovative Mining Projects Private Limited (IMPPL).</p><p>A preliminary ECL investigation pointed to a build-up of methane gas during coal extraction .</p><p>Workers employed at the mine had previously reported a methane gas leak, "but their concerns went unheeded," according to Indian broadcaster NDTV.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-asia-continues-to-struggle-with-deadly-mining-accidents/a-80270270?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/21 21:00</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、台湾のチップを「中国製」と発言、米国の政策に疑問を呈</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/21/g-s1-160660/trump-calls-taiwan-chips-made-in-china-raising-u-s-policy-questions" target="_blank" rel="noopener">Trump calls Taiwan chips 'made in China,' raising U.S. policy questions</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ファイル - この 2017 年 1 月 11 日のファイル写真では、ニューヨークのトランプ タワーのロビーで記者会見中に演説するドナルド・トランプ次期大統領が写っています。中国外務省は、将来の両国間の交渉において台湾支持を交渉材料として利用する可能性があるというドナルド・トランプ次期大統領の提案を拒否した。エヴァン・ヴッチ/AP キャプションを隠す</p><p>北京 - ドナルド・トランプ米大統領は、台湾で製造されたチップを「中国製」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同氏の言葉の選択は、失言だったのか、あるいは中国が自らの領土であると主張する自治島である台湾に対する政権の見方の変化の表れなのかと疑問に思う人もいる。</p><p>この区別は重要である。米国政府は、台湾は中国の一部であるという中国政府の立場を認めているが、明確に支持しているわけではない。</p><p>トランプ大統領は金曜日、中国への先端半導体の輸出に対する米国の規制について記者団に対し、「チップはみんなが話題にしている国で作られている。正確に言えば台湾で作られている。中国で作られている」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>FILE - In this Jan. 11, 2017 file photo, President-elect Donald Trump speaks during a news conference in the lobby of Trump Tower in New York. China's Foreign Ministry has rejected President-elect Donald Trump's suggestion that he might use support of Taiwan as a bargaining chip in future negotiations between the two sides. Evan Vucci/AP hide caption</p><p>BEIJING — U.S. President Donald Trump described chips manufactured in Taiwan as "made in China."</p><p>His choice of words has left some wondering whether it was a slip of the tongue or a sign of a shift in how his administration views Taiwan, the self-governing island that China claims as its own.</p><p>The distinction is important: Washington acknowledges Beijing's position that Taiwan is part of China but does not explicitly endorse it.</p><p>Speaking to reporters Friday about U.S. restrictions on exports of advanced semiconductors to China, Trump said: "The chips are made in the country that everyone's talking about. They're made in Taiwan, to be exact. They're made in China."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/21/g-s1-160660/trump-calls-taiwan-chips-made-in-china-raising-u-s-policy-questions" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/22 03:26</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、国防総省の資金提供法案が否決されイランに「希望証明書」を与えたと発言</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/21/trump-says-iran-given-hope-certificate-after-pentagon-funding-bill-fails?traffic_source=rss" target="_blank" rel="noopener">Trump says Iran given ‘hope certificate’ after Pentagon funding bill fails</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ大統領は、米国上院が国防総省の年次資金提供法案を今議会で可決できなかったことに反応し、これがイランへの刺激になると述べた。</p><p>月曜日のこの声明は、上院が2027会計年度に向けて1兆1000億ドルの国防権限法（NDAA）を前倒しできなかった翌日に発表された。この声明は、米国・イスラエルの対イラン戦争への資金提供継続と、資金調達法案全体の高額な金額に対する民主党の反対の中で出された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この対立は、法案が手続き上の採決で56対42で否決され、議会が年間国防予算を可決しなかったのは65年ぶりのことだった。</p><p>トランプ大統領はトゥルース・ソーシャルへの投稿で、「イランは大きく負けており、降伏か合意を望んでいるが、信じられないことに民主党は年次国防権限法案を阻止することでイランに『希望の証明書』を与えたところだ」と述べた。</p><p>トランプ大統領は「この措置は私たちに時間と命を奪うことになる。だが恐れる必要はない」と付け加えた。 「民主党の妨害に関係なく、我々は勝利する。イランは決して核兵器を持たない！！！」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Donald Trump has responded to the United States Senate’s failure to pass an annual Pentagon funding bill this legislative session, describing it as a boost to Iran.</p><p>The statement on Monday came the day after the Senate failed to advance the $1.1tn National Defense Authorization Act (NDAA) for fiscal year 2027. That came amid Democratic opposition to continued funding for the US-Israeli war with Iran , as well as the overall towering price tag of the funding bill.</p><p>The standoff, which saw the bill fail in a 56-to-42 procedural vote, represented the first time in 65 years Congress had not passed annual defence funding.</p><p>“Iran is losing badly and desperate to surrender, or make a deal, and the Democrats have just given them a “Hope Certificate” by, incredibly, blocking the annual Defense Authorization Bill,” Trump said in a post on Truth Social.</p><p>“This move will cost us time and lives. But have no fear,” Trump added. “We will WIN regardless of the Democrat’s Obstruction. Iran will never have a Nuclear Weapon!!!”</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/21/trump-says-iran-given-hope-certificate-after-pentagon-funding-bill-fails?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/22 02:30</span>
+    </div>
+
+    
+    <p class="title-ja">ジェーン・オースティンを超えて：19世紀の忘れ去られた女性作家の再発見</p>
+    <p class="title-en"><a href="https://www.france24.com/en/beyond-jane-austen-rediscovering-the-forgotten-women-writers-of-the-19th-century" target="_blank" rel="noopener">Beyond Jane Austen: Rediscovering the forgotten women writers of the 19th century</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ジェーン・オースティンはほぼ誰もが知っている名前で、18世紀後半と19世紀初頭の有名な文学作家で、その著書は時の試練に耐え、何度も映画やテレビシリーズに採用されています...しかし、彼女は何を読んで、彼女の同時代の人たちはどうなったのでしょうか？しかし、ヘンリエッタ・ドロシー・エヴェレットは、同じ時期に22冊の小説を出版しており、そのうちの1つは、捨てられた体重が独り歩きする減量に関するものでした。それとも、ブラジャーが焼けるずっと前に、女性たちにコルセットを脱ぐよう呼びかけたフェミニスト改革者、エリザベス・スチュアート・フェルプス・ウッドでしょうか？あるいは、ヨーロッパとニューヨークの間に住んでいた芸術家トリオ姉妹の一人である哲学博士のエティ・ステットハイマーはどうでしょうか...?長い 19 世紀に女性や変人たちによって失われた文学の宝石とされているものを再出版することに... マンディリオン出版局の創設者であるマデリーン・ポーセラとマーブル・ケイパビリティ・テイラーが今回参加します。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Jane Austen is a name nearly everyone knows, a famous literary author from ((the late 18th and)) early 19th century whose books have stood the test of time and been adapted multiple times into movies and television series... but what did she read and what about her contemporaries? But ever heard of: Henrietta Dorothy Everett who published 22 novels around the same period-one about weight loss where the discarded weight takes on a life of its own ? Or Elizabeth Stuart Phelps Wood a feminist reformer who long before bra burning called on women to cast off their corsets? Or how about Ettie Stettheimer a dr in philosophy who was one of a trio of artistic sisters who lived between Europe and New York... ? Well re-publishing what it describes as lost literary gems by women and weirdos in the long 19th century,... Mandylion press founders Madeline Porsella and Mable Capability Taylor join us now.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/beyond-jane-austen-rediscovering-the-forgotten-women-writers-of-the-19th-century" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/22 01:47</span>
+    </div>
+
+    
+    <p class="title-ja">グリーンランド首相、米国に拿捕された場合に備えて計画を立てたと語る</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c6reed4zxn88o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Greenland's PM says plan made in case he was seized by US</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>グリーンランドの首相は、同島を巡る紛争中に米軍に占領された場合に備えて準備をしていたことを明らかにした。</p><p>イェンス・フレデリック・ニールセン氏はデンマークのメディアに対し、米国がベネズエラのニコラス・マドゥロ大統領を拘束するために軍隊を派遣した後、同様のことが自分にも起こる可能性を懸念していると語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>デンマークの半自治領をめぐる数カ月にわたる外交紛争中、ドナルド・トランプ米大統領は米国は国家安全保障と戦略的理由からグリーンランドを必要としていると繰り返し主張し、グリーンランドを獲得するために武力行使をする可能性を排除することを拒否した。</p><p>ニールセン氏は公共放送DRのインタビューで、紛争中に当局者らが交わした会話は「まったく不気味だった」と述べた。</p><p>「彼らが何かをしたいなら、抜本的な行動をとって究極のことをするつもりなら、彼らが私を迎えに来て、他の人たちを放っておいても大丈夫だと思ったことがあります」とニールセン氏は付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Greenland's prime minister has revealed that preparations were made in case he was seized by US military forces during a dispute over the island.</p><p>Jens-Frederik Nielsen told Danish media that after the US sent troops to seize Venezuela's President Nicolas Maduro, he feared the possibility that similar might happen to him.</p><p>During the months-long diplomatic dispute over the semi-autonomous Danish territory, US President Donald Trump repeatedly insisted that the US needed Greenland for national security and strategic reasons, and refused to rule out using force to get it.</p><p>Speaking to public broadcaster DR, Nielsen said the conversations that officials had during the dispute were "utterly macabre".</p><p>"There have been times when I thought that if they want to do something, if they're going to take drastic action and do the ultimate thing, then I'm fine with them just coming to get me and leaving everyone else alone," Nielsen added.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c6reed4zxn88o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/21 18:51</span>
+    </div>
+
+    
+    <p class="title-ja">東太平洋で米軍による船舶攻撃、3人生存</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/21/nx-s1-6086968/3-people-survive-u-s-strike-on-boat-in-eastern-pacific" target="_blank" rel="noopener">3 people survive U.S. strike on boat in Eastern Pacific</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>東太平洋とカリブ海での小型船舶に対する最近の米軍の攻撃では、3人が生き残った。トランプ政権は、同様の攻撃により少なくとも260人の「麻薬テロリスト」が死亡したと発表した。</p><p>NPR プログラミングのトランスクリプトの精度と可用性は異なる場合があります。トランスクリプト テキストは、エラーを修正したり、音声の更新に一致させるために改訂される場合もあります。音声は、元の放送または出版後に編集される場合があります。 NPR の番組の信頼できる記録は音声記録です。 NPR のプラットフォームと製品には、サードパーティによって作成されたプログラムも含まれていることに注意してください。 NPR はそのコンテンツのトランスクリプトを保証できず、一部のトランスクリプトは自動ツールまたはその他のツールを使用して作成される場合があります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Three people survived the latest U.S. military strike on small boats in the Eastern Pacific and Caribbean. The Trump administration says similar attacks have killed at least 260 "narcoterrorists."</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/21/nx-s1-6086968/3-people-survive-u-s-strike-on-boat-in-eastern-pacific" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/22 02:32</span>
+    </div>
+
+    
+    <p class="title-ja">スーダンの金鉱山崩壊で少なくとも30人死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/21/sudan-gold-mine-collapse-kills-at-least-30-people?traffic_source=rss" target="_blank" rel="noopener">Sudan gold mine collapse kills at least 30 people</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>スーダン東部で金鉱山の坑道が崩壊し、数十人が死亡した。</p><p>崩壊は月曜日、カッサラ州東部のナール・アトバラ地区にあるアル・カルカラ鉱山で発生した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ロイター通信は政府当局者２人の話として、３０人以上が死亡したと伝えた。一方、AFP通信は少なくとも43人が死亡したと報じた。</p><p>スーダン鉱物資源会社によると、事件は立坑内のはしごが壊れた後に発生した。同社は、閉じ込められた鉱山労働者は全員救出されたと発表し、事件を調査するためにチームを派遣したと付け加えた。</p><p>この事故は、西コルドファン州の鉱山崩落事故で少なくとも70人が死亡してからわずか3か月後に発生した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A shaft at a gold mine has collapsed in eastern Sudan, killing dozens of people.</p><p>The collapse occurred on Monday at the Al-Karkara mine in the Nahr Atbara district in the eastern state of Kassala.</p><p>The Reuters news agency, citing two government officials, said that more than 30 people had been killed. Meanwhile, AFP reported that at least 43 people had died.</p><p>The incident occurred after a ladder inside the shaft broke, according to the Sudanese ⁠Mineral Resources Company. The company said that all trapped miners had been rescued and added that it had dispatched a team to investigate the incident.</p><p>The accident comes just three months after at least 70 people were ⁠killed in a mine collapse in West Kordofan state.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/21/sudan-gold-mine-collapse-kills-at-least-30-people?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/22 00:16</span>
+    </div>
+
+    
+    <p class="title-ja">フランスの探検家が氷点下40度に耐え、自転車でシベリアを横断</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261221-french-explorer-braves-40%C2%B0c-crossing-siberia-by-bike" target="_blank" rel="noopener">French explorer braves -40°C, crossing Siberia by bike</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>南アフリカから中東、アジア、ベーリング海峡を経由してホーン岬までのゼロエミッションの5万kmの旅に出発したフランスの自転車探検家ヤン・バスネルは、北極に向かう途中の気温マイナス40度、雪の中で眠った経験を語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Embarking on a zero-emission, 50,000km journey bringing him from South Africa to Cape Horn via the Middle East, Asia and the Bering Strait, French bicycle expeditionist Yann Busnel recounts his experience of -40°C temperatures and sleeping in the snow on his way to the Arctic.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261221-french-explorer-braves-40%C2%B0c-crossing-siberia-by-bike" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-22";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
