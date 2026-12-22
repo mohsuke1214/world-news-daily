@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月23日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/23 00:48</span>
+    </div>
+
+    
+    <p class="title-ja">「彼らは私たちの記憶を破壊したいのだ」：ロシア、ウクライナで18世紀の船を爆撃</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261222-memory-russia-destroys-ships-ukraine-khortytsia-island" target="_blank" rel="noopener">‘They want to destroy our memory’: Russia bombs 18th-century ships in Ukraine</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>12月13日、ロシアの無人機攻撃により、ウクライナ南東部のホルティツィア島の海洋博物館で歴史的な船舶3隻が破壊された。同国の文化施設が収蔵品の安全な移送を急ぐ中、自然保護当局者は攻撃が「ウクライナ人の記憶とアイデンティティを破壊する」ことを目的としていると非難した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>On December 13, a Russian drone attack destroyed three historic vessels at a maritime museum on Khortytsia Island in southeastern Ukraine. As the country’s cultural institutions race to move their collections to safety, a conservation official denounced attacks he said are intended to “destroy Ukrainian memory and identity”.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261222-memory-russia-destroys-ships-ukraine-khortytsia-island" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/23 00:33</span>
+    </div>
+
+    
+    <p class="title-ja">フランスの家族、選挙が迫る中、休日の白熱した議論に備える</p>
+    <p class="title-en"><a href="https://www.france24.com/en/france/20261222-french-families-brace-for-holiday-debates-as-election-looms" target="_blank" rel="noopener">French families brace for heated holiday debates as election looms</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フランスの有権者は、候補者の選挙活動を計画しているのか、政治的な話題を何としてでも避けているのかにかかわらず、分裂を招く大統領選挙を数カ月後に控え、クリスマスに白熱した議論に備える準備をしている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Whether planning to campaign for a candidate or avoid talking politics at all costs, French voters are preparing for heated discussions at Christmas with a divisive presidential election just months away.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/france/20261222-french-families-brace-for-holiday-debates-as-election-looms" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/23 00:18</span>
+    </div>
+
+    
+    <p class="title-ja">ロシアとウクライナ、初のクリスマス停戦を前に橋への攻撃を強化</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cre33wvjq8qno?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Russia and Ukraine step up attacks on bridges ahead of first Christmas ceasefire</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシアとウクライナは、水曜夜に始まる3回の48時間停戦のうちの最初の停戦に先立ち、橋への攻撃を強化している。</p><p>ロシア占領下のウクライナ本土とクリミアを結ぶ橋が10機のドローン攻撃を受けて交通が中断されたと、モスクワが設置した地元知事のウラジーミル・サルド氏が明らかにした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>クリミア半島とのつながりは、占領下の半島とロシア本土を結ぶはるかに大きなケルチ橋への度重なるミサイル攻撃により、すでに部分的に遮断されている。</p><p>一方、ウクライナ南部の都市ザポリージャの当局は、ロシアが市の橋を主要な標的にしていることが明らかになり、車や公共交通機関が市の橋を通行できなくなる危険性があると警告した。</p><p>ザポリージャ軍事政権のミハイロ・セミキン長官代理は、「橋が歩行者モードでのみ運用される時代が来るかもしれない」と述べ、住民は「ザポリージャ右派とザポリージャ左派」の状況に陥る可能性があると付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russia and Ukraine have stepped up attacks on bridges ahead of the first of three 48-hour ceasefires that starts on Wednesday night.</p><p>Traffic was suspended across a bridge connecting Russian-occupied mainland Ukraine to Crimea after 10 drones struck it, said Vladimir Saldo, the local Moscow-installed governor.</p><p>Links to the Crimean peninsula have already been partly cut off by repeated missile strikes on the much larger Kerch bridge, which connects the occupied peninsula to the Russian mainland.</p><p>Meanwhile, authorities in Ukraine's southern city of Zaporizhzhia have warned that cars and public transport risk no longer being able to travel on the city's bridges after it became clear Russia had made them a key target.</p><p>"We may find ourselves in a time when bridges will operate only in pedestrian mode," said the acting head of Zaporizhzhia's Military Administration, Mykhailo Semikin, adding that residents could end up in a situation where there was a "Zaporizhzhia-right and a Zaporizhzhia-left".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cre33wvjq8qno?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/21 04:05</span>
+    </div>
+
+    
+    <p class="title-ja">ウクライナのホロドモール生存者102歳、飢餓で家族を失ったことを思い出す</p>
+    <p class="title-en"><a href="https://www.dw.com/en/ukrainian-holodomor-survivor-102-remembers-losing-family-to-famine/a-80266975?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Ukrainian Holodomor survivor, 102, remembers losing family to famine</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ミハイロ・ルデンコさんは102歳ですが、最近では杖なしではうまく歩くことができません。しかし、彼は今でもミツバチの世話をすることができ、私たちが話している間、彼は3リットルの蜂蜜の入った瓶を取り出しました。 「贈り物もせずに帰らせるわけにはいかなかった」と彼は言う。</p><p>ルデンコは、1924 年 10 月 7 日、ウクライナ東部ポルタヴァ地方のノヴォオレクサンドリヴカ村で生まれました。彼は生涯のほぼすべてをここで過ごしましたが、幼少期の記憶は今でもトラウマとして残っています。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼の若い頃は、ウクライナの歴史の中で最も困難な時期の一つ、ホロドモールとして知られる 1932 年と 1933 年の飢餓と重なっていました。当時わずか8歳だったルデンコさんは一命を取り留めたが、多くの家族を餓死で失った。</p><p>それ以来、多くの国や国際機関が、独裁者ヨシフ・スターリンの下でのソ連の経済政策の結果生じた飢餓を、ウクライナ国民に対する大量虐殺であると認めた。</p><p>飢餓が起こる前、ルデンコ家は牛、馬、牛 2 頭、ロバ 1 頭を飼う農場を所有しており、食べるものは十分にありました。ルデンコさんは両親と2歳下の妹と一緒にそこに住んでいた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Mykhailo Rudenko is 102 years old, and these days he can't walk that well without his cane. But he's still able to look after his bees, and during our talk he brings out a 3-liter jar of honey. "I couldn't let you leave without a gift," he says.</p><p>Rudenko was born October 7, 1924, in the village of Novooleksandrivka, in the Poltava region in eastern Ukraine . He has spent almost his entire life here but memories of his childhood remain traumatic to this day.</p><p>His youth coincided with one of the most difficult periods in Ukrainian history, a famine in 1932 and 1933 known as the Holodomor. Rudenko was just 8 years old at the time and survived, but he lost many family members to starvation.</p><p>Many countries and international organizations have since recognized the famine, which arose as a result of Soviet economic policies under dictator Joseph Stalin, as a genocide against the Ukrainian people.</p><p>Before the famine, the Rudenko family owned a farm, with a cow, a horse, two oxen and a donkey, and had enough to eat. Rudenko lived there with his parents and his sister, who was two years younger.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/ukrainian-holodomor-survivor-102-remembers-losing-family-to-famine/a-80266975?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/23 01:46</span>
+    </div>
+
+    
+    <p class="title-ja">マクロン大統領、レバノン再建への支援を約束</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261222-macron-pledges-support-for-lebanese-reconstruction" target="_blank" rel="noopener">Macron pledges support for Lebanese reconstruction</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>🇱🇧 🇫🇷 フランスのエマニュエル #マクロン大統領 は火曜日、レバノンの主権と復興への支持を表明した。それは、2027年に任務が期限切れとなる #UNIFIL に所属するフランス平和維持軍への訪問を含む #レバノン への2日間の旅行を終えた際に行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>🇱🇧 🇫🇷 #French President Emmanuel #Macron affirmed his support for Lebanese sovereignty and reconstruction on Tuesday. It came as he wrapped up a two-day trip to #Lebanon that included a visit to French peacekeepers serving with #UNIFIL, whose mandate is set to expire in 2027.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261222-macron-pledges-support-for-lebanese-reconstruction" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/23 01:35</span>
+    </div>
+
+    
+    <p class="title-ja">謎のドローン攻撃でイラク人1人とイラン人3人が死亡：何が分かっているのか？</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/22/mystery-drone-attack-kills-one-iraqi-and-three-iranians-what-do-we-know?traffic_source=rss" target="_blank" rel="noopener">Mystery drone attack kills one Iraqi and three Iranians: What do we know?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>月曜日にイラク南部で４人が死亡した無人機攻撃は、領土内でのイラン支援武装集団の影響力を制限しようとするバグダッドの新たな取り組みにスポットライトを当てている。</p><p>この攻撃により、ディーカール県の高速道路で乗用車が大破し、イラン人３人を含む戦闘員４人が死亡した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>誰も正式に犯行声明を出していないが、イランは米国を非難している。</p><p>イラクは、緊密な同盟国である米国が2003年に侵攻して以来、両国の板挟みになっており、最終的にイラク国内の武器独占を獲得しようとする倍増作戦は、米国とイスラエルの対イラン戦争によって複雑化している。</p><p>イラクで影響力を行使する親イラン武装グループは、テヘランを支援してバグダッドの米軍インフラと米国大使館を攻撃し、米国は報復として同グループの拠点の一部に発砲した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A drone strike that killed four people in southern Iraq on Monday has shone a spotlight on Baghdad’s renewed push to limit the influence of Iranian-backed armed groups on its territory.</p><p>The attack reduced a vehicle on a highway in Dhi Qar province to a blazing wreck, killing four fighters, including three Iranian nationals.</p><p>No one has officially claimed responsibility, but Iran has blamed the United States.</p><p>Iraq has been caught between the two powers since the US, a close ally, invaded in 2003, and its redoubled campaign to finally gain a monopoly on arms in the country has been complicated by the US-Israel war on Iran.</p><p>Pro-Iranian armed groups which command influence in Iraq have attacked US military infrastructure and the American embassy in Baghdad in support of Tehran, with the US firing on some of the groups’ strongholds in retaliation.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/22/mystery-drone-attack-kills-one-iraqi-and-three-iranians-what-do-we-know?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/22 23:39</span>
+    </div>
+
+    
+    <p class="title-ja">イランと米国の紛争: 2027 年に緊張は再び高まるか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/iran-us-conflict-will-tensions-escalate-again-in-2027/a-80277524?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Iran-US conflict: Will tensions escalate again in 2027?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イランは火曜日、前日にイラク南部ディカール州で無人機攻撃が車に衝突し、イラン人３人が死亡したことについて米国を非難した。</p><p>テヘランの治安責任者モーセン・レザエイ氏は、「暗殺」に対する「痛ましい復讐」を誓った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>2月下旬の米国とイスラエルの攻撃が地域全体の戦闘と海上封鎖を引き起こして以来、イランと米国は軍事衝突を続けている。</p><p>米軍は現在、ホルムズ海峡からの石油とガスの輸送を確保するため、ホルムズ海峡を通過する船舶に軍事護衛を提供している。</p><p>同時に、米国はイランへの輸入とイラン石油の輸出の両方を阻止することを目的として、イラン港湾の海上封鎖を維持している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Iran on Tuesday blamed the United States for a drone strike that hit a car in southern Iraq 's Dhi Qar province a day earlier, killing three Iranians.</p><p>Tehran's security chief Mohsen Rezaei vowed "painful revenge" for the "assassinations."</p><p>Iran and the US have been engaged in a military conflict since US-Israeli strikes in late February triggered region-wide fighting and naval blockades .</p><p>US forces are currently providing military escorts for ships passing through the Strait of Hormuz to secure oil and gas shipments from the region.</p><p>At the same time, the US is maintaining a naval blockade of Iranian ports , aiming to prevent both imports into Iran and exports of Iranian oil.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/iran-us-conflict-will-tensions-escalate-again-in-2027/a-80277524?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/22 23:07</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルのアイゼンコット新首相、トランプ大統領と初会談、イランを最重要議題に</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmn003y2p407o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">New Israeli PM Eisenkot to meet Trump for first time, with Iran high on agenda</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルのガディ・アイゼンコット新首相は火曜日、12日前に政権を握って以来初めてドナルド・トランプ米大統領と会談するためフロリダを訪問している。</p><p>これは中東の緊張が高まる中で行われ、イランに対するさらなる攻撃の可能性が最優先課題となっている。トランプ氏と同様、アイゼンコット氏も前任者のベンヤミン・ネタニヤフ氏ほど攻撃を速やかに再開することにそれほど熱心ではないようだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかし新首相は訪問に先立ち、イランに対する政策全般に変更はないことを明らかにした。</p><p>同氏は、「イランは核兵器を保有してはならない、というのが私の何十年にもわたる妥協のない立場だ」とし、「イランが核兵器や非通常兵器を取得するのを阻止するために全力を尽くす」と述べた。</p><p>両首脳はまた、トランプ大統領の20項目のガザ和平計画をどのように進めるかについても話し合う予定だ。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israel's new Prime Minister Gadi Eisenkot is in Florida on Tuesday to meet US President Donald Trump for the first time since taking power 12 days ago.</p><p>It comes amid heightened tension in the Middle East, with possible further strikes against Iran top of the agenda. Like Trump, Eisenkot appears less eager than his predecessor Benjamin Netanyahu to quickly resume attacks.</p><p>But the new PM made clear ahead of the visit that there would be no change in policy in general towards Iran.</p><p>"My uncompromising position for decades has been that Iran must not possess nuclear weapons," he said, "and we will do everything in our power to prevent Iran from acquiring nuclear and unconventional weapons."</p><p>The two leaders are also expected to discuss how to move forward with Trump's 20-point peace plan for Gaza.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmn003y2p407o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/23 00:55</span>
+    </div>
+
+    
+    <p class="title-ja">インドの炭鉱事故：遅延を巡り家族が政府と衝突</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/22/indias-deadly-coal-mine-disaster-families-clash-with-police-over-delays?traffic_source=rss" target="_blank" rel="noopener">India’s coal mine disaster: Families clash with government over delays</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドの炭鉱事故で死亡した労働者の家族は、鉱山の奥深くに埋められた労働者の遺体を収容するための10日間の努力の後も警察との衝突を続けている。</p><p>政府は火曜日、東部西ベンガル州の鉱山で１２月１３日に爆発が起きて以来、５８人が行方不明となっており、３６人の遺体が収容されたことを確認した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>日曜日、当局は家族に対し、行方不明者は死亡したものと想定し、政府が発表した補償金を請求するための書類を用意しておくよう指示した。行方不明の作業員全員の死亡が​​確認されれば、この災害はインドで１９９５年以来最悪の死者数を出した炭鉱事故となる。</p><p>鉱山内の有毒ガスの蓄積により初期作業が遅れ、現場で警察との衝突が繰り返された後、地下浸水により遺体の回収が遅れている。</p><p>キシャン・レディ石炭大臣は議会での声明で、「救助活動はまだ続いており、鉱山に閉じ込められたすべての労働者を救出することが最優先事項だ」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The families of workers killed in an Indian coal mine disaster have continued to clash with police ‌after 10 days of efforts to recover the bodies of workers buried deep in the mine.</p><p>The government on Tuesday confirmed that 58 people had been missing since the explosion at the mine in the eastern state of West Bengal on December 13, and that 36 bodies had been recovered.</p><p>On Sunday, authorities told families to assume that those still missing have died and to keep their documents ready to claim the government-announced compensation. If all the missing workers are confirmed dead, the disaster will be India’s deadliest coal mine accident since 1995.</p><p>The recovery of bodies has been slowed by underground flooding after initial operations were delayed by a build-up of toxic gas inside the mine, prompting repeated clashes with police at the site.</p><p>“The rescue operation is still ⁠going on, and our highest priority is to bring out every worker trapped in the mine,” Coal Minister Kishan Reddy said in a statement at the country’s parliament.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/22/indias-deadly-coal-mine-disaster-families-clash-with-police-over-delays?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/23 00:19</span>
+    </div>
+
+    
+    <p class="title-ja">Nvidia スキャンダル: 米国議会がチップの輸出規制を強化する法案を可決</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261222-nvidia-scandal-us-congress-passes-bill-tightening-chip-export-controls" target="_blank" rel="noopener">Nvidia scandal: US Congress passes bill tightening chip export controls</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Nvidiaスキャンダルを受けて、米国議会はAIに不可欠なチップの輸出規制を強化する法案を可決しており、中国政府からの報復措置を受ける危険がある。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In the wake of the Nvidia scandal, the US Congress has passed a bill to tighten export controls on chips critical to AI, risking retaliatory measures from Beijing.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261222-nvidia-scandal-us-congress-passes-bill-tightening-chip-export-controls" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/22 23:39</span>
+    </div>
+
+    
+    <p class="title-ja">ウェストは北朝鮮の仮想通貨ハッカーをかわすことができるだろうか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/can-west-fend-off-north-korea-s-cryptocurrency-hackers/a-80277793?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Can West fend off North Korea's cryptocurrency hackers?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国のブロックチェーン情報会社の報告書によると、北朝鮮のハッカーは2026年までに過去最高となる74億1000万ドル（69億3000万ユーロ）の仮想通貨を盗んだという。</p><p>サンフランシスコに本拠を置くTRM研究所が12月中旬に発表した報告書は、北朝鮮のサイバー攻撃が驚くほど激化していることを示している。 2020年に北朝鮮のハッカーが略奪した仮想通貨全体の7％を奪ったが、その数は2023年には37％に増加し、現在は83％となっており、世界で最も多作な窃盗集団となっている。言い換えれば、2026年に世界中の仮想通貨取引所、投資プラットフォーム、個人の財布から盗まれた6ドルのうち5ドルが金正恩政権のものとなった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>北朝鮮はサイバー犯罪の主張を「不条理な中傷」として拒否した。</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p><p>TRM研究所の最高政策責任者、アリ・レッドボード氏は「北朝鮮はハッキングを専門化した犯罪国家だ」と述べた。 「この政権は、STEM（科学、技術、工学、数学）に強い学生を早期に特定し、インターネットへのアクセス、専門トレーニング、海外旅行を与えている。」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>North Korean hackers have stolen a record $7.41 billion (€6.93 billion) in cryptocurrency so far in 2026, according to a report by a US blockchain intelligence firm.</p><p>The report, released by San Francisco-based TRM Labs in mid-December , shows a startling escalation in North Korea's cyberattacks. While Pyongyang's hackers took 7% of all the looted cryptocurrency in 2020, that number grew to 37% in 2023 and is currently at 83%, making them the single most prolific crew of thieves in the world. In other words, five out of six dollars stolen from crypto exchanges, investment platforms and personal wallets around the world in 2026 went to Kim Jong Un 's regime.</p><p>Pyongyang has rejected claims of cybercrime as "absurd slander."</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p><p>"North Korea is a criminal state that has professionalized hacking," said Ari Redbord, chief policy officer for TRM Labs. "The regime identifies strong STEM (science, technology, engineering and mathematics) students early, then gives them internet access, specialized training and overseas travel."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/can-west-fend-off-north-korea-s-cryptocurrency-hackers/a-80277793?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/22 23:38</span>
+    </div>
+
+    
+    <p class="title-ja">中国とEU、AIチップの輸出を制限する米国の動きを批判</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ckq66r34m9z0o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">China and EU criticise US move to restrict AI chip exports</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>中国と欧州連合は、エヌビディアのスキャンダルを受けて、米国の最先端AIチップの海外販売を制限する米国の新法を批判している。</p><p>この法案は、制限国へのチップの密輸を阻止するために企業に製品の追跡を義務付けるもので、共和党と民主党の両党が輸出規制強化に圧倒的多数で賛成票を投じた後に可決された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかし、同盟国が新たな規則に従わなければ、米国産チップの輸入に問題が生じる可能性があるため、同盟国との貿易摩擦を激化させるリスクがある。</p><p>エヌビディアのジェンセン・フアン社長が中国のスパイとされる実業家との不倫関係を明らかにしたことを受け、米国の議員らはチップが中国に違法に流用されているのではないかと懸念している。</p><p>中国とEUの両国は、過剰な製造能力を理由に先月中国に新たな関税を課そうとしたトランプ政権の動きにすでにイライラしている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>China and the European Union have criticised new US laws that will restrict overseas sales of America's most advanced AI chips following the Nvidia scandal.</p><p>The legislation, which also requires firms to track products to stop chips being smuggled to restricted countries, was passed after Republicans and Democrats both voted overwhelmingly in favour of more export controls.</p><p>But it risks inflaming trade tensions with allies who could face problems importing US chips if they fail to comply with the new rules.</p><p>US lawmakers are concerned chips are being illegally diverted to China after Nvidia boss, Jensen Huang, said revealed he had an affair with a businesswoman suspected of being a Chinese spy.</p><p>Both China and the EU are already irritated by the Trump administration's move to impose new tariffs on them last month over excess manufacturing capacity.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ckq66r34m9z0o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/23 01:56</span>
+    </div>
+
+    
+    <p class="title-ja">民主党、アメリカ赤十字社本部のトランプ図書館財団への売却阻止を誓約</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ck5yy3p0py7qo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Democrats vow to block sale of American Red Cross HQ to Trump library foundation</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>民主党はワシントンDCにある歴史あるアメリカ赤十字社本部のドナルド・トランプ氏の大統領図書館財団への売却を中止すると誓った。</p><p>BBCの米国パートナーCBSニュースによると、この取引により一般調達局（GSA）は評価額の4分の1にも満たない2500万ドル（2000万ポンド）で財団に不動産を売却することになる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>民主党の次期下院議長ハキーム・ジェフリーズ氏は、これは「腐敗した自己取引の典型的な定義」だと述べた。しかしGSAは、この取引は「適用されるすべての法律に従っている」と述べた。</p><p>トランプ大統領は合意を確認し、「赤十字ビルの購入に関してトランプ図書館・博物館によって」契約が締結されたと述べた。</p><p>大統領は、購入の主な目的は「隣接するホワイトハウス複合施設の一部にすること」だと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Democrats have vowed to stop the sale of the historic American Red Cross headquarters in Washington DC to Donald Trump's presidential library foundation.</p><p>The deal would see the General Services Administration (GSA) sell the property to the foundation for $25m (Â£20m), which was less than a quarter of its assessed value, according to the BBC's US partner CBS News.</p><p>The Democrats' incoming speaker of the House of Representatives, Hakeem Jeffries, said it was "the classic definition of corrupt self-dealing". But the GSA said the deal "followed all applicable laws".</p><p>Confirming the deal, Trump said a contract had been signed "by the Trump Library/Museum for the purchase of the Red Cross Building".</p><p>The president said the the main purpose of the purchase was to "make it a part of the adjoining White House Complex".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ck5yy3p0py7qo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/22 23:46</span>
+    </div>
+
+    
+    <p class="title-ja">チリ警察、河川汚染デモ参加者に対して放水銃を使用</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/22/chilean-police-use-water-cannons-against-river-pollution-protesters?traffic_source=rss" target="_blank" rel="noopener">Chilean police use water cannons against river pollution protesters</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>チリ警察、河川汚染デモ参加者に対して放水銃を使用</p><p>チリの警察は、アングロ・アメリカのロス・ブロンセス銅鉱山に関連した汚染に対する責任を求めるデモ参加者に対して放水銃を使用した。今月初めの放流によりマポチョ川の水質に影響があり、当局は同鉱山の操業を10日間停止した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Chilean police use water cannons against river pollution protesters</p><p>Police in Chile used water cannons against protesters demanding accountability over pollution linked to Anglo America’s Los Bronces copper mine. Discharges earlier this month affected water quality in the Mapocho River prompting authorities to suspend operations at the mine for 10 days.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/22/chilean-police-use-water-cannons-against-river-pollution-protesters?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/22 22:19</span>
+    </div>
+
+    
+    <p class="title-ja">中国、米国が議会のAI輸出規制を制定した場合の対抗措置を警告</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/22/g-s1-160810/china-warns-of-countermeasures-if-u-s-enacts-congress-ai-export-controls" target="_blank" rel="noopener">China warns of countermeasures if U.S. enacts Congress' AI export controls</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月3日木曜日、ワシントンの国会議事堂で、上院銀行委員会に出席したNVIDIA CEOのジェンセン・ファン氏とその後ろに顧問が座る、左からロリン・L・レイズナー氏、メリンダ・ハーグ氏、ジョシュア・レヴィ氏、ウォルター・ブラウン氏、ブルース・アンドリュース氏、スチュワート・バーバー氏。アリソン・ロバート/AP キャプションを隠す</p><p>バンコク — 中国に対する規制を強化し、先端コンピューターチップへのアクセスをさらに制限する法案が月曜議会で可決されたことを受け、中国は人工知能に対する米国の「熱狂的な」規制から自国の企業と利益を守るための対抗措置の可能性について警告した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>米国がAIのリードを維持しようと競う中、中国は人工知能の分野で急速に追い上げている。中国政府は火曜日、米国が「人工知能などの技術分野での協力に猛烈な制限と障壁を課している」と述べた。</p><p>中国商務省は火曜日の声明で、「弾圧と封じ込めを通じて、悪意のある競争を助長することで一時的な技術独占を確保し、公益のためのAI開発を妨害しようとしている」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Nvidia CEO Jensen Huang appears at the Senate Banking Committee with his advisors seated behind him, from left, Lorin L. Reisner, Melinda Haag, Joshua Levy, Walter Brown, Bruce Andrews and Stewart Baber, on Capitol Hill in Washington, Thursday, Dec. 3, 2026. Allison Robbert/AP hide caption</p><p>BANGKOK — China warned of possible countermeasures to protect its companies and interests against "frantic" U.S. restrictions on artificial intelligence after Congress on Monday passed a bill that would ramp up restrictions against China and further curb its access to advanced computer chips.</p><p>China has been rapidly catching up in artificial intelligence as the United States races to hold on to its AI lead. On Tuesday, Beijing said that the U.S. is "imposing frantic restrictions and barriers on cooperation in technology sectors such as artificial intelligence."</p><p>"Through suppression and containment, it seeks to secure a fleeting technological monopoly and obstruct the development of AI for the common good, by fostering malicious competition," China's Commerce Ministry said in a statement Tuesday.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/22/g-s1-160810/china-warns-of-countermeasures-if-u-s-enacts-congress-ai-export-controls" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/22 20:29</span>
+    </div>
+
+    
+    <p class="title-ja">エクアドル：鉄砲水で泥に埋もれた町</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261222-ecuador-town-buried-in-mud-after-flash-flood" target="_blank" rel="noopener">Ecuador: Town buried in mud after flash flood</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>🇪🇨 #エクアドル の #サンビセンテ の町は、今年の #エルニーニョ 気候現象に関連した大雨によって引き起こされた #洪水 の後、泥と瓦礫に覆われたままです。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>🇪🇨 The town of San Vicente in #Ecuador remains covered in mud and debris after a flash #flood caused by heavy rain linked to this year’s #ElNiño climate phenomenon.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261222-ecuador-town-buried-in-mud-after-flash-flood" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/23 01:42</span>
+    </div>
+
+    
+    <p class="title-ja">スーダンとエチオピア：より広範な戦争がアフリカの角に迫っているのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/sudan-and-ethiopia-is-a-broader-war-looming-at-the-horn-of-africa/a-80270800?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Sudan and Ethiopia: Is a broader war looming at the Horn of Africa?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アフリカの角の治安状況はここ数週間で徐々に悪化しており、侵略者、反政府勢力、同盟国の境界線があいまいになっている。 12月16日、エチオピア国境近くに位置するスーダンの都市ゲダレフで爆発が発生した。目撃者らは、空を突き破る飛翔体を目撃し、明らかなドローン攻撃として報告されたものにはスーダンの防空システムがすぐに対応したと述べた。</p><p>同市の知事は、2023年以来血なまぐさい内戦でスーダン軍と戦っている民兵組織の迅速支援部隊（RSF）を非難した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかし、その 1 つの攻撃の背景は、不安定な地域全体にわたる広範な同盟と議題についての疑問を引き起こしました。</p><p>この待ち伏せ攻撃は、スーダンと隣国のエチオピア、さらには周辺地域で関与する他の地域政党との間の潜在的な軍事衝突に向けた軍事力の強化が高まる中で行われた。</p><p>何よりもまず、スーダン当局は、RSF戦闘員がエチオピア領土に集結しており、そこから同国への攻撃を開始していると主張している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The security situation at the Horn of Africa has slowly been escalating over recent weeks, blurring lines between aggressors, rebels and allies. On December 16, explosions shook the Sudanese city of Gedaref, located near the Ethiopian border; eyewitnesses said they observed projectiles piercing the sky, with Sudanese air defense systems soon responding to what was reported as an apparent drone attack.</p><p>The city's governor blamed the paramilitary Rapid Support Forces (RSF) , which have been fighting Sudan's army in a bloody civil war since 2023 .</p><p>However, the context of that one attack raised questions about broader alliances and agendas across the volatile region:</p><p>The ambush came amid growing build-up towards a potential military confrontation between Sudan and neighboring Ethiopia , as well as other regional parties involved further on the periphery.</p><p>First and foremost, authorities in Sudan claim that RSF fighters have been gathering on Ethiopian territory for a while, with a view to launch strikes into the country from there.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/sudan-and-ethiopia-is-a-broader-war-looming-at-the-horn-of-africa/a-80270800?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/23 00:22</span>
+    </div>
+
+    
+    <p class="title-ja">セネガル、五輪賃金未払いの中、IMFから20億ドルの救済を確保</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/22/senegal-secures-2-billion-imf-bailout-amid-unpaid-olympic-wages?traffic_source=rss" target="_blank" rel="noopener">Senegal secures $2 billion IMF bailout amid unpaid Olympic wages</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>セネガル、五輪賃金未払いの中、IMFから20億ドルの救済を確保</p><p>セネガルは、これまで非公開だった数十億ドルの借入によって引き起こされた債務危機に対処するため、IMFからの20億ドルの救済を確保した。アフリカ初のオリンピック大会の組織運営に携わった800人以上の労働者が依然として無給であり、国民の怒りを引き起こし、透明性を求める声が高まっている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Senegal secures $2 billion IMF bailout amid unpaid Olympic wages</p><p>Senegal has secured a $2 billion IMF bailout as it grapples with a debt crisis sparked by billions in previously undisclosed borrowing. More than 800 workers involved in organising Africa’s first Olympic event remain unpaid, sparking public anger and calls for transparency.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/22/senegal-secures-2-billion-imf-bailout-amid-unpaid-olympic-wages?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-23";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
