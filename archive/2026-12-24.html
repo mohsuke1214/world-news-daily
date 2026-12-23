@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月24日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/24 01:23</span>
+    </div>
+
+    
+    <p class="title-ja">フランスの2027年大統領選挙はメーデー後の投票を避けるために前倒しされた</p>
+    <p class="title-en"><a href="https://www.france24.com/en/france-s-2027-presidential-election-brought-forward-to-avoid-post-may-day-vote" target="_blank" rel="noopener">France's 2027 presidential election brought forward to avoid post-May Day vote</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エリゼ宮は水曜、フランス大統領選挙の2回投票が4月11日と25日に繰り上げられ、右派政党がメーデー集会の翌日に決選投票を実施するという当初の計画に抗議していた数週間にわたる憶測に終止符を打ったと発表した。ロンドンのクイーン・メアリー大学現代史のリーダー、アンドリュー・スミスがさらなる洞察を語ります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>France's two-round presidential election has been brought forward to April 11 and 25, the Élysée Palace announced Wednesday, ending weeks of speculation after right-wing parties had protested initial plans to hold the runoff vote the day after May Day rallies. Andrew Smith, Reader in Modern History at Queen Mary University of London, shares further insights.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/france-s-2027-presidential-election-brought-forward-to-avoid-post-may-day-vote" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/24 01:12</span>
+    </div>
+
+    
+    <p class="title-ja">スペイン、ガザを巡るユーロビジョンから２年連続撤退</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/23/spain-withdraws-from-eurovision-over-gaza-for-second-consecutive-year?traffic_source=rss" target="_blank" rel="noopener">Spain withdraws from Eurovision over Gaza for second consecutive year</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>スペインはイスラエルによるガザ虐殺戦争に抗議し、２年連続でユーロビジョン・ソング・コンテストに参加しない。</p><p>スペイン国営放送RTVEは水曜日、イスラエルの参加は「非常に痛ましい」として、同国がユーロビジョン2027に参加しないと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>RTVEの責任者ホセ・パブロ・ロペス氏は、「人間としての感受性を少しでも持っている人は、耐えがたい人類の悲劇に対する声高かつ厳しい非難なしにパレスチナ人の苦しみを目撃することはできない」と語った。</p><p>スペインは来年のコンテストをボイコットする3番目の国となる。 9月にアイルランドは2年連続で大会からの撤退を発表し、数週間後にはオランダも追随した。オランダは以前参加すると表明していたが、10月にUターンして撤退した。</p><p>アイスランドとスロベニアはユーロビジョン2026をボイコットしたが、5月にブルガリアで開催される来年の大会に参加するかどうかはまだ発表していない。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Spain will not be participating in the Eurovision Song Contest for the second year in a row, in protest against Israel’s genocidal war on Gaza.</p><p>Spain’s national broadcaster, RTVE, announced on Wednesday that the country would not participate in Eurovision 2027, saying that Israel’s participation was “deeply painful”.</p><p>“No one with even the slightest human sensitivity can witness the suffering of the Palestinian people without a resounding and severe condemnation of what is an intolerable human tragedy,” said Jose Pablo Lopez, the head of RTVE.</p><p>Spain is the third country to boycott next year’s contest. In September, Ireland announced it was withdrawing from the competition for the second consecutive year, with the Netherlands following suit weeks later. The Netherlands had previously said it would participate but pulled out following a U-turn in October.</p><p>Iceland and Slovenia, both of which boycotted Eurovision 2026, have yet to announce whether they will participate in next year’s competition, due to be held in Bulgaria in May.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/23/spain-withdraws-from-eurovision-over-gaza-for-second-consecutive-year?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/23 22:37</span>
+    </div>
+
+    
+    <p class="title-ja">クリスマス停戦が近づく中、ウクライナでロシア空爆で少なくとも14人死亡</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqgkk722013zo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Russian strikes kill at least 14 in Ukraine as Christmas ceasefire approaches</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ウクライナ当局によると、水曜夜に予定されている3回の48時間停戦のうちの最初の停戦を前に、キエフ、ザポリージャ、ドニプロに対するロシアの空襲で少なくとも14人が死亡、20人が負傷した。</p><p>夜間の集中砲火はここ数週間でキエフで最も続いたものの一つで、無人機の波から始まり、少なくとも12発の弾道ミサイルが市内に着弾した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同市のポディルシキー地区で道路に衝突し、14台の車が炎上し、少なくともさらに4人が死亡したと、同市市長は水曜日午後に発表した。</p><p>ザポリージャでは、ドローンがアパートに衝突し、母親と娘２人を含む少なくとも７人が死亡した。</p><p>ウクライナのウォロディミル・ゼレンスキー大統領は、「クリスマスを前にした殺害と破壊というロシアのまた一つの戦争犯罪について世界が沈黙しないことが重要だ」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least 14 people have been killed and two dozen injured in Russian air attacks on Kyiv, Zaporizhzhia and Dnipro, according to Ukrainian authorities, ahead of the first of three 48-hour ceasefires set to begin on Wednesday night.</p><p>The overnight barrage was one of the most sustained on Kyiv in recent weeks, beginning with a wave of drones before at least a dozen ballistic missiles hit the city.</p><p>At least four more people were killed when a road was struck and 14 cars caught fire in the city's Podilskyi district, the city's mayor said on Wednesday afternoon.</p><p>In Zaporizhzhia, at least seven people were killed, including a mother and her two daughters, when a drone hit an apartment building.</p><p>"It is important that the world not remain silent about yet another Russian war crime â killings and destruction ahead of Christmas," Ukrainian President Volodymyr Zelensky said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqgkk722013zo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/23 05:34</span>
+    </div>
+
+    
+    <p class="title-ja">スペインのエルゴルド宝くじ当選者には一足早いクリスマスがやってくる</p>
+    <p class="title-en"><a href="https://www.dw.com/en/christmas-comes-early-for-spain-s-el-gordo-lottery-winners/a-80281974?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Christmas comes early for Spain's El Gordo lottery winners</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エル・ゴルド、「太った人」としても知られるスペインのクリスマス宝くじが火曜日に祝賀行事を開始し、豪華な衣装を着た観客がマドリードの王立歌劇場に詰めかけ、全国の当選者に喜びをもたらした。国営宝くじの今年の賞金総額は29億ユーロ（31億ドル）近くで、2025年比3.5％増となった。国営宝くじ運営会社SELAEによると、スペイン人は宝くじに1人当たり平均約75ユーロを費やした。</p><p>最高賞の当選番号「11076」は、赤ワインで有名なリベラ・デル・ドゥエロ地方の歴史ある町、アランダ・デ・ドゥエロを中心に販売された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>当選チケットの一部はカディスやマラガの南部沿岸都市、スペイン西部のプラセンシアでも販売された。アランダ・デ・ドゥエロの宝くじ売り場の外では、当選者らがシャンパンで祝い、「これで休暇の元は取れる！」と叫ぶ人もいた。</p><p>最高賞金 400 万ユーロは、今年 205 回支払われます。最も一般的な 20 ユーロのチケットの所有者は、その番号が最高賞を獲得した場合、税引き前で 40 万ユーロを受け取ります。</p><p>他の多くの大手宝くじとは異なり、エル ゴルドは 1 人の当選者に巨額のジャックポットを与えるのではなく、賞金を多くのチケット所有者に分配します。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Spain's Christmas lottery, also known as El Gordo, ' The Fat One ,' kicked off festive celebrations on Tuesday, bringing joy to winners across the country as spectators in extravagant costumes packed Madrid's Teatro Real opera house. The state-run lottery offered nearly €2.9 billion ($3.1 billion) in prizes this year, up 3.5% from 2025. Spaniards spent an average of around €75 per person on lottery tickets, according to state-owned lottery operator SELAE.</p><p>The winning number for the top prize, 11076, was sold mainly in Aranda de Duero, a historic town in the Ribera del Duero region renowned for its red wines.</p><p>Some winning tickets were also sold in the southern coastal cities of Cadiz and Malaga, as well as Plasencia in western Spain. Outside a lottery stand in Aranda de Duero, winners celebrated with champagne, with some chanting: "This will pay for the holidays!”</p><p>The top prize of €4 million will be paid out 205 times this year. Holders of the most common €20 ticket receive €400,000 before taxes if their number wins the top prize.</p><p>Unlike many other major lotteries, El Gordo distributes its winnings among many ticket holders rather than awarding an enormous jackpot to a single winner.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/christmas-comes-early-for-spain-s-el-gordo-lottery-winners/a-80281974?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/24 01:38</span>
+    </div>
+
+    
+    <p class="title-ja">レバノンの人々は抗議活動や道路閉鎖に適応する</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/23/people-in-lebanon-adapt-to-protests-and-road-closures?traffic_source=rss" target="_blank" rel="noopener">People in Lebanon adapt to protests and road closures</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>レバノンの人々は抗議活動や道路閉鎖に適応する</p><p>親ヒズボラの抗議活動が4週間目に入り、レバノンの人々は道路封鎖の影響を受けている。デモ参加者らは、武器を失い、イスラエルがレバノンを「自由に侵犯」し「占領」できるようになる危険があるため、こうした措置が必要だと主張している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>People in Lebanon adapt to protests and road closures</p><p>People in Lebanon are affected by road closures as pro-Hezbollah protests enter their fourth week. Protesters say these measures are necessary as they are at risk of losing their weapons and letting Israel be “free to violate” and “occupy” Lebanon.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/23/people-in-lebanon-adapt-to-protests-and-road-closures?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/24 00:26</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、アイゼンコット会談後、イランでさらなる軍事行動の当面の計画はないと発言</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cj3vvk1e9wd4o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">No immediate plan for further military action in Iran, says Trump after Eisenkot meeting</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、イスラエルのガディ・アイゼンコット新首相との会談後、イランでさらなる軍事行動を起こす当面の計画はないと述べた。</p><p>火曜日にフロリダ州の大統領のリゾート地マール・ア・ラーゴで開催される第１回首脳会議では、イランとガザ地区の紛争が議題のトップになると予想されていた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>その後、トランプ大統領は、ガザ和平計画の条件であるハマスの武装解除にイスラエルがどう取り組むべきかと問われ、これはアイゼンコットの決断だと述べた。 「私はそれを支持する必要はないが、もしそうなった場合には彼らがハマスに入って対処することを支持するだろう」と彼は語った。</p><p>アイゼンコット氏はトランプ大統領を「イスラエルの親友」と評した。</p><p>イスラエル首相は会談後、「国家安全保障と繁栄への貢献に感謝したい」と述べ、会談は「非常に良かった」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump has said there are no immediate plans for further military action in Iran after talks with Israel's new Prime Minister Gadi Eisenkot.</p><p>The conflicts in Iran and Gaza had been expected to top the agenda at the first meeting of the leaders, held on Tuesday at the president's Mar-a-Lago resort in Florida on Tuesday.</p><p>Afterwards, Trump was asked how Israel should approach the disarming of Hamas - a condition of his Gaza peace plan - and said this was a decision for Eisenkot. "I wouldn't have to support it, but I would support them going in and taking care of Hamas if that did happen," he said.</p><p>Eisenkot described Trump as the "best friend of Israel".</p><p>"I would like to thank you for your contribution to our national security and to our prosperity," the Israeli PM said after the meeting, which he described as "very good".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cj3vvk1e9wd4o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/23 21:14</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ氏とアイゼンコット氏は戦争への新たなアプローチを示唆している。そして、休暇旅行に何を期待するか</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/23/g-s1-160904/up-first-newsletter-trump-gadi-eisenkot-american-red-cross-holiday-travel" target="_blank" rel="noopener">Trump, Eisenkot signal new approach to war. And, what to expect from holiday travel</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ大統領は、米国とイスラエルは近いうちに再びイランを攻撃する予定はないと述べた。同氏はイスラエルのガディ・アイゼンコット首相と会談した後、マール・ア・ラーゴのリゾートでこの発表を行った。会談中、両首脳はイスラエルがシリアから軍隊を撤退させることと、トランプ大統領のガザ計画の次のステップについて話し合った。</p><p>アメリカ赤十字社は、歴史あるワシントンD.C.の本部をトランプ図書館財団に売却するというトランプ政権の計画に反対している。民主党と監視団体は政権の動きを違法だと主張し、これと戦うことを約束した。連邦政府はキャンパスを所有していますが、1913 年に赤十字にキャンパスを本部として永久使用することを許可しました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>連邦航空局は、クリスマスの旅行週間がここ数十年で最も混雑すると予想しているため、今日何百万人ものアメリカ人が旅行しています。そうした旅行者の多くは、国の大部分を襲い、大雪、激しい雷雨、強風をもたらす大規模な冬の嵐と戦うことになる。</p><p>健全か誇大宣伝か？は、読者やリスナーがオンラインでの健康に関する主張に関して真実とフィクションを区別できるよう支援する NPR シリーズです。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Trump says that the U.S. and Israel don't plan to attack Iran again soon. He made his announcement at his Mar-a-Lago resort after meeting with Israeli Prime Minister Gadi Eisenkot. During their conversation, the two leaders discussed Israel pulling its forces out of Syria and the next steps in Trump's plan for Gaza.</p><p>The American Red Cross is opposing the Trump administration's plan to sell its historic Washington, D.C., headquarters to the Trump Library Foundation. Democrats and watchdog groups have called the administration's move unlawful and pledged to fight it. The federal government owns the campus, but in 1913 it granted the Red Cross permanent use of the campus as its headquarters.</p><p>Millions of Americans are traveling today as the Federal Aviation Administration anticipates the busiest Christmas travel week in decades. Many of those travelers will contend with a major winter storm hitting much of the country, bringing heavy snow, severe thunderstorms and strong winds.</p><p>Healthy or Hype? is an NPR series helping readers and listeners sort truth from fiction when it comes to online health claims.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/23/g-s1-160904/up-first-newsletter-trump-gadi-eisenkot-american-red-cross-holiday-travel" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/23 18:42</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ氏とアイゼンコット氏がマール・ア・ラーゴで会談</p>
+    <p class="title-en"><a href="https://www.france24.com/en/trump-and-eisenkot-meet-at-mar-a-lago" target="_blank" rel="noopener">Trump and Eisenkot meet at Mar-a-Lago</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルの新首相ガディ・アイゼンコットは火曜日、ドナルド・トランプ米大統領との初の二国間首脳会談のためフロリダを訪れた。アメリカ政府との関係の再構築を目指すアイゼンコット氏は、イスラエルに対するアメリカ国民の支持の歴史的な低下を逆転させるという課題に直面している。議題の上位にあったのは、2月に米国とイスラエルが共同で開始したイラン戦争だった。この紛争はイラン政権を倒すには至らなかったが、世界的なエネルギー危機を引き起こし、最近の米国中間選挙で共和党が大敗する一因となった。ブライアン・クインが詳細を語っています。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>New Israeli Prime Minister Gadi Eisenkot travelled to Florida on Tuesday for his first bilateral summit with US President Donald Trump. Seeking to rebuild ties with Washington, Eisenkot faces the challenge of reversing a historic decline in American public support for Israel. High on the agenda was the war in Iran, launched jointly by the US and Israel in February. While the conflict has failed to topple the Iranian regime, it has triggered a global energy crisis and contributed to heavy Republican losses in the recent US midterm elections. Bryan Quinn has the details.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/trump-and-eisenkot-meet-at-mar-a-lago" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/23 23:15</span>
+    </div>
+
+    
+    <p class="title-ja">パキスタンの鉱物資源への野心は分裂と暴力によって妨げられる</p>
+    <p class="title-en"><a href="https://www.dw.com/en/pakistan-s-mineral-ambitions-hampered-by-division-violence/a-80287877?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Pakistan's mineral ambitions hampered by division, violence</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パキスタンは、鉱物輸出を2039年までに140億ドル（131億ユーロ）に増やすことを目指しているが、これは現在の鉱物輸出量が10億ドル未満である国としては野心的な目標である。</p><p>しかし、これらの野心は、今月レコ・ディク採掘プロジェクトが襲撃され、外国人を含む人質８人が殺害されたことで大きく揺るがされた。反動的なバロチスターン州にある主力の銅・金鉱山はカナダのバリック・マイニング社が運営しており、その後同社は残りの従業員を現場から避難させた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>天然資源が豊富であるにもかかわらず、バロチスタン州は依然としてパキスタンで最も貧しく開発が遅れている州の一つである。そこでの鉱物採掘は、政治的自治、資源の所有権、代表権をめぐる数十年にわたる紛争を背景に行われている。</p><p>「バロチスタンの鉱物資源の経済的潜在力は間違いなく相当なものである。しかし、鉱物資源を広範な繁栄に変えるには、最終的には誰がこれらの資源を管理し、そこから利益を得るかが問題となる」とケンブリッジ大学の政治経済学者で研究者のラフィウラ・カカール氏はDWに語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Pakistan aims to ramp up its mineral exports to $14 billion (€13.1 billion) by 2039 — an ambitious target for a country whose current volume of exported minerals is less than $1 billion.</p><p>These ambitions, however, were deeply shaken by this month's attack on the Reko Diq mining project which saw gunmen kill eight hostages, including foreigners . The flagship copper and gold mine in the restive Balochistan province is ‌operated by Canada's Barrick Mining, which subsequently evacuated its remaining personnel from the site.</p><p>Despite being rich in natural resources, Balochistan remains one of Pakistan's poorest and least developed provinces. Mineral extraction there takes place against the backdrop of a decades-long conflict over political autonomy, resource ownership and representation .</p><p>"The economic potential of Balochistan's mineral wealth is undoubtedly considerable. However, the translation of mineral wealth into broad-based prosperity is ultimately a question of who controls these resources and benefits from them," Rafiullah Kakar, a political economist and researcher at the University of Cambridge, told DW.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/pakistan-s-mineral-ambitions-hampered-by-division-violence/a-80287877?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/23 21:09</span>
+    </div>
+
+    
+    <p class="title-ja">米国と中国は2027年にもろい休戦を維持できるだろうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/can-the-us-and-china-preserve-their-brittle-truce-in-2027/a-80284283?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Can the US and China preserve their brittle truce in 2027?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年が終わりに近づくにつれ、中国に関するドナルド・トランプの発言は、2025年に両国の超大国間の貿易戦争を引き起こした以前の好戦的なスタイルに比べ、はるかに抑制され、慎重に聞こえる。</p><p>水曜日、米国大統領は、米国は「強く、しかし中国を尊重」すべきであると述べ、アジアのライバルに対する米国のチップ輸出の規制を強化する超党派の法案に懐疑的な姿勢を表明した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領は、米国は「エリート」チップのみを保護し、それ以外はすべて中国に送るべきだと示唆した。</p><p>トランプ大統領はオンライン投稿で「われわれは現在、関税を課し台湾への攻撃を行わないなど、中国と非常にうまくやっている」と述べ、提案されている法案は「大規模な貿易戦争、あるいはさらに悪化する可能性が高い」と警告した。</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>As 2026 draws to a close, Donald Trump 's statements on China sound much more subdued and measured than his previous combative style that prompted a trade war between the two superpowers in 2025.</p><p>On Wednesday, the US president said Washington should "be strong, but respectful of China," and expressed skepticism of a bipartisan bill that would tighten controls on US chip exports to its Asian rival.</p><p>Trump suggested that the US should only protect "elite" chips and send China everything else.</p><p>"We are doing so well with China now, including tariffs and no attack on Taiwan," Trump said in an online post, warning that the proposed legislation would "likely cause a large-scale trade war, and worse."</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/can-the-us-and-china-preserve-their-brittle-truce-in-2027/a-80284283?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/23 10:18</span>
+    </div>
+
+    
+    <p class="title-ja">ハシナ首相が帰国を示唆、インドとバングラデシュの緊張が高まる</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cx622r8r0mqqo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">India-Bangladesh tensions simmer as Hasina signals bid to return</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>追放されたバングラデシュのシェイク・ハシナ首相は12月25日から27日までに帰国する計画を発表し、バングラデシュ国内の不安定化とインドとの外交対決の可能性への懸念が高まっている。</p><p>ハシナ氏は、15年以上にわたる統治に終止符を打った大規模な暴動を受けて政府が崩壊した後、2024年にインドに亡命した。 2025年、バングラデシュの特別法廷は、学生主導の抗議活動に対する致死性の武力行使を許可したとして、人道に対する罪で彼女に欠席裁判で死刑を宣告した。国連は、この暴力により最大1,400人が死亡した可能性があると推定している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>79歳の彼女は容疑を否認し、バングラデシュに戻るつもりだと繰り返し述べているが、今回は計画を実行するかどうかはまだ明らかではない。</p><p>この発表は、彼女が国外逃亡した後、バングラデシュで禁止されたアワミ連盟の支持者らを興奮させた。ハシナ氏の安全な帰還を支持するため、過去２カ月間、国内の一部で暴力的な抗議活動が起きている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Deposed Bangladeshi prime minister Sheikh Hasina has announced plans to return to her country between 25 and 27 December, sparking fears of internal instability in Bangladesh and a possible diplomatic showdown with India.</p><p>Hasina fled to India in 2024 after her government was toppled following a massive uprising that brought an end to her rule of more than 15 years. In 2025 a special tribunal in Bangladesh sentenced her to death in absentia for crimes against humanity for authorising the use of lethal force against the student-led protests. The UN estimates that up to 1,400 may have been killed during the violence.</p><p>The 79-year-old denies the charges and has repeatedly said she intends to return to Bangladesh - although it's still not clear whether she will go ahead with her plans this time.</p><p>The announcements have galvanised supporters of her Awami League party which was banned in Bangladesh after she fled the country. There have been violent protests for the past two months in parts of the country in support of Hasina's safe return.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cx622r8r0mqqo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/22 22:13</span>
+    </div>
+
+    
+    <p class="title-ja">北朝鮮の金指導者、2027年に核戦力のさらなる拡大を呼びかけ</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/22/g-s1-160808/north-korean-leader-kim-calls-for-further-expansion-of-nuclear-forces-in-2027" target="_blank" rel="noopener">North Korean leader Kim calls for further expansion of nuclear forces in 2027</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>北朝鮮政府が提供したこの写真では、2026年12月18日から21日に平壌で開催される朝鮮労働党中央委員会の会議に出席する金正恩朝鮮労働党委員長（中央）。 朝鮮通信社/KCNA、KNS経由、AP経由 キャプションを隠す</p><p>ソウル、韓国－北朝鮮の金正恩朝鮮労働党委員長は主要な与党会議で2027年の政策目標を概説し、自国の核戦力のさらなる拡大を呼びかけ、核兵器国としての「戦略的地位」を損なおうとする外部の試みに抵抗すると誓った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>国営朝鮮中央通信が火曜日に報じたところによると、金氏は月曜閉幕した4日間の労働党中央委員会全体会議での演説で、党と政府が「核戦力を増強する無条件開発志向路線」に引き続きコミットしていると述べた。</p><p>金氏はまた、資源を軍に振り向けながら経済発展のために国民を動員し続けるとして、国内の団結と建設や産業プロジェクトを含む国家開発目標も強調した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In this photo provided by the North Korean government, its leader Kim Jong Un, center, attends the meeting of the ruling Workers' Party's Central Committee held Dec. 18-21, 2026, in Pyongyang. 朝鮮通信社/KCNA via KNS via AP hide caption</p><p>SEOUL, South Korea — North Korean leader Kim Jong Un called for further expansion of his country's nuclear forces and vowed to resist outside attempts to undermine its "strategic position" as a nuclear weapons state as he outlined policy goals for 2027 at a major ruling party meeting.</p><p>In a speech during a four-day plenary meeting of the Workers' Party's Central Committee that ended Monday, Kim said his party and government remain committed to an "unconditional development-oriented line of bolstering up the nuclear forces," the official Korean Central News Agency reported Tuesday.</p><p>Kim also stressed internal unity and national development goals, including construction and industrial projects, as he continues to mobilize the population for economic development while directing resources toward the military.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/22/g-s1-160808/north-korean-leader-kim-calls-for-further-expansion-of-nuclear-forces-in-2027" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/23 23:39</span>
+    </div>
+
+    
+    <p class="title-ja">アルゼンチン大統領、野党議員を嘲笑</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/23/argentine-president-mocks-opposition-members-of-parliament?traffic_source=rss" target="_blank" rel="noopener">Argentine president mocks opposition members of parliament</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アルゼンチン大統領、野党議員を嘲笑</p><p>アルゼンチンのハビエル・ミレイ大統領は、2027年の予算案を承認した後、議会で野党議員を偽の泣き叫ぶジェスチャーで嘲笑した。彼のジェスチャーは、物議を醸しているハイテク企業への減税を理由にこの提案に反対していた野党議員のストライキを引き起こした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Argentine president mocks opposition members of parliament</p><p>Argentina’s President Javier Milei mocked opposition lawmakers with fake crying gestures in parliament after it approved his 2027 budget. His gestures prompted a walkout from opposition members, who were against the proposal due to a controversial tax break for tech companies.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/23/argentine-president-mocks-opposition-members-of-parliament?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/23 21:12</span>
+    </div>
+
+    
+    <p class="title-ja">米軍、キューバ近郊で演習を実施</p>
+    <p class="title-en"><a href="https://www.france24.com/en/us-forces-stage-exercises-near-cuba" target="_blank" rel="noopener">US forces stage exercises near Cuba</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>キューバに目を向けると、国防総省は広範な圧力作戦の一環としてグアンタナモ湾の米海軍基地での駐留軍を増強し、キューバの海岸線に沿った監視飛行を強化していると伝えられている。潜在的な軍事目標の1つは、キューバの無人機部隊であると考えられていると伝えられている。米国政府は、この島国の共産主義政権を強制的に終わらせるための取り組みを強化している。ブライアン・クインには他にもたくさんあります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Turning to Cuba, where the Pentagon is reportedly increasing its troop presence at the US naval base in Guantanamo Bay and stepping up surveillance flights along the Cuban coastline as part of a broader pressure campaign. One potential military target is reportedly believed to be Cuba's drone fleet. Washington has intensified efforts to force an end to the island nation's communist regime. Bryan Quinn has more.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/us-forces-stage-exercises-near-cuba" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/23 19:54</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、ホワイトハウス近くの歴史的資産を自身の図書館財団に売却する契約を確認</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ck5yy3p0py7qo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Trump confirms deal to sell historic property near White House to his library foundation</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、政権がワシントンDCにある歴史あるアメリカ赤十字社本部をトランプ大統領図書館財団に売却することに同意したと述べた。</p><p>大統領は、今回の移転の主な目的は、近くにあるホワイトハウスの執務スペースを拡大することだと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>しかし、この合意は法的および倫理的な問題を引き起こしており、ホワイトハウスを拡張する取り組みになぜ民間運営の財団への資産売却が必要なのかは明らかではない。</p><p>民主党は、これを「腐敗した自己取引の古典的な定義」と呼び、そのような取引を阻止すると誓った。売却を行う一般調達局（ＧＳＡ）は「適用されるすべての法律に従っていた」と述べた。</p><p>大統領は火曜日にソーシャルメディアに投稿した声明の中で、この歴史的建造物を「隣接するホワイトハウス複合施設の一部」にする計画だと述べた。同氏は以前、この建物のより幅広い用途の可能性を示唆しており、将来の大統領図書館博物館を収容できる可能性があるとワシントン・ポスト紙に語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump says his administration has agreed to sell the historic American Red Cross headquarters in Washington DC to the Trump presidential library foundation.</p><p>The president said the main purpose of the move would be to expand the working space for the White House, which is nearby.</p><p>But the deal has raised legal and ethical questions, and it is not clear why any effort to expand the White House would require the sale of property to a privately-run foundation.</p><p>Democrats have vowed to block any such deal, calling it "the classic definition of corrupt self-dealing". The General Services Administration (GSA), which would make the sale, said it "followed all applicable laws".</p><p>In a statement posted on social media on Tuesday, the president wrote that he planned to make the historic property "part of the adjoining White House Complex". He had earlier floated a wider range of possible uses for the building, telling the Washington Post newspaper it could accommodate his future presidential library museum.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ck5yy3p0py7qo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/23 18:41</span>
+    </div>
+
+    
+    <p class="title-ja">元駐イスラエル米国大使、ガディ・アイゼンコット氏とトランプ氏の会談について語る</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/23/nx-s1-6088894/former-u-s-ambassador-to-israel-on-gadi-eisenkots-meeting-with-trump" target="_blank" rel="noopener">Former U.S. ambassador to Israel on Gadi Eisenkot's meeting with Trump</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>NPRのレイラ・ファデル氏は、マール・ア・ラーゴで行われたトランプ大統領とイスラエルのガディ・アイゼンコット新首相との火曜日の会談について元駐イスラエル米国大使ダニエル・シャピロ氏と語った。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>NPR's Leila Fadel speaks with Daniel Shapiro, former U.S. ambassador to Israel, about Tuesday's meeting between President Trump and new Israeli Prime Minister Gadi Eisenkot in Mar-a-Lago.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/23/nx-s1-6088894/former-u-s-ambassador-to-israel-on-gadi-eisenkots-meeting-with-trump" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/24 00:52</span>
+    </div>
+
+    
+    <p class="title-ja">ケニア、新たな感染者が出ず42日間でエボラ出血熱が正式に終息:保健省</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/23/kenya-officially-ebola-free-after-42-days-with-no-new-case-health-ministry?traffic_source=rss" target="_blank" rel="noopener">Kenya officially Ebola-free after 42 days with no new case: Health Ministry</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ケニア保健省は、42日間新たな感染者が報告されなかったことを受けて、この国はエボラ出血熱では終息したと宣言した。</p><p>「ケニアは、命を守るという私たちの集団的な決意を反映して、42日間の警戒を経てエボラ出血熱の流行封じ込めに成功したことを祝う」と保健省は水曜日に発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>感染したケニア人がコンゴ民主共和国（DRC）からウガンダ経由で帰国した後、10月6日に同国で初のエボラ出血熱感染者が確認され、国境検査体制の不備が露呈した。</p><p>保健省によると、ケニアでは最初の患者に関連する死者２人を含む９人の感染者が確認された。</p><p>この国の流行は、コンゴ民主共和国を中心に世界的に記録上2番目に大きい流行が続いている一環であった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Kenya’s Ministry of Health has declared the country Ebola-free after 42 days without reporting a new case.</p><p>“Kenya celebrates the successful containment of the Ebola outbreak after 42 days of vigilance, reflecting our collective commitment to protecting lives,” the Health Ministry announced on Wednesday.</p><p>The country confirmed its first-ever Ebola case on October 6 after an infected Kenyan national returned from the Democratic Republic of the Congo (DRC) ⁠⁠via Uganda, exposing lapses in border screening systems.</p><p>Kenya saw nine cases, including two deaths, that were linked to the first patient, the Health Ministry said.</p><p>The country’s outbreak was part of a continuing epidemic centred on ‌‌the DRC that is the ‌‌second-largest on record globally.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/23/kenya-officially-ebola-free-after-42-days-with-no-new-case-health-ministry?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/23 22:41</span>
+    </div>
+
+    
+    <p class="title-ja">コンゴ民主共和国：戦闘によりエボラ出血熱封じ込めの取り組みが脅かされる</p>
+    <p class="title-en"><a href="https://www.dw.com/en/dr-congo-fighting-threatens-efforts-to-contain-ebola/a-80287510?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">DR Congo: Fighting threatens efforts to contain Ebola</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>世界保健機関（WHO）の事務局長は、コンゴ民主共和国（DRC）東部での人道停戦を呼びかけ、戦闘によりエボラ出血熱の流行を阻止する取り組みが損なわれていると警告した。</p><p>「最良の薬は平和だ」とテドロス・アダノム・ゲブレイェスス氏は、エボラ出血熱の流行地である北キブ州マバラコを訪問中に述べた。政府の健康データによると、この流行により、記録された感染者13,566人のうち6,800人が死亡した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ブンディブギョウイルスによって引き起こされたこの流行は、8つの州に影響を及ぼした。 WHOは、治安の悪化、避難民、資源不足が感染追跡や接触者追跡の取り組みを妨げていると述べた。 DRC東部での戦闘がエボラ出血熱対策の取り組みを大きく妨げているとWHOは指摘した。</p><p>テドロス氏は、医療従事者は影響を受けた地域社会への安全かつ妨げられないアクセスが必要だと述べ、紛争当事者すべてに人道停戦を尊重するよう呼び掛けた。</p><p>自宅から追われた人々にとって、エボラ出血熱の脅威により安全を探すのは困難を極めている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The head of the World Health Organization (WHO) has called for humanitarian truces in eastern Democratic Republic of Congo (DRC) , warning that fighting is undermining efforts to contain the Ebola outbreak.</p><p>"The best medicine is peace," Tedros Adhanom Ghebreyesus said during a visit to Mabalako in North Kivu province, an Ebola hotspot. The outbreak has killed 6,800 people among 13,566 recorded cases , according to government health data.</p><p>The outbreak, caused by the Bundibugyo virus , has affected eight provinces. The WHO said insecurity, displacement and resource shortages have hampered efforts to track infections and trace contacts. Fighting in eastern DRC is severely hampering Ebola response efforts , the WHO noted.</p><p>Tedros urged all parties to the conflict to respect humanitarian truces, saying health workers need safe and unhindered access to affected communities.</p><p>For people forced from their homes, the search for safety is complicated by the threat of Ebola.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/dr-congo-fighting-threatens-efforts-to-contain-ebola/a-80287510?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-24";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
