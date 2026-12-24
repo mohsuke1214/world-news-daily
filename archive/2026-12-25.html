@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月25日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/25 01:40</span>
+    </div>
+
+    
+    <p class="title-ja">オランダでメタスマートグラスの販売が禁止される</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqdrrd642v36o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Sale of Meta smart glasses banned in Netherlands</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>メタ社はオランダでのスマートグラスの販売を直ちに中止しなければならないと裁判所が判決した。</p><p>アムステルダム地方裁判所は、ハイテク大手は「他人のプライバシーを保護する十分に効果的な保護手段を持たずにメガネを提供した責任がある」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>カメラを内蔵したAI搭載メガネは、世界中の消費者団体からプライバシーへの懸念の中心となっているが、これはこの製品に課せられたこれまでで最も厳しい制限の1つである。</p><p>Metaは、この暫定決定は「当社の製品とプライバシー保護がどのように機能するかについての誤った評価に基づいている」として、控訴すると述べた。</p><p>この判決はまた、メタ社がAIを訓練するためにオランダに住む人々のビデオを使用することを禁止した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Meta must immediately stop selling its smart glasses in the Netherlands, a court has ruled.</p><p>The tech giant was "responsible for offering the glasses without sufficiently effective safeguards to protect the privacy of others," Amsterdam District Court said.</p><p>The AI-powered glasses, which have a camera in them, have been at the centre of privacy concerns from consumer groups around the world, but this is one of the toughest restrictions imposed on the product yet.</p><p>Meta said it would appeal the interim decision, which it said was "based on an incorrect assessment of how our products and privacy protections work".</p><p>The ruling also bans Meta from using videos of people who live in the Netherlands to train AI.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqdrrd642v36o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/25 00:54</span>
+    </div>
+
+    
+    <p class="title-ja">クリスマス休戦始まる中、ウクライナとロシア、違反を巡り非難の応酬</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261224-ukraine-and-russia-trade-blame-over-violations-as-christmas-truce-begins" target="_blank" rel="noopener">Ukraine and Russia trade blame over violations as Christmas truce begins</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ウクライナとロシアは、木曜日に大規模な暴行や攻撃は報告されずに3回の休日停戦のうちの最初の停戦を開始したが、キエフからはロシアの砲撃、小火器、無人機による射撃が報告され、それぞれが相手方の違反を非難した。私たちの特派員エマニュエル・チェーズが詳しく教えてくれます。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ukraine and Russia began the first of three holiday ceasefires with no major assaults or strikes reported on Thursday, though each accused the other of violations, with Kyiv reporting Russian artillery, small arms and drone fire. Our correspondent Emmanuelle Chaze tells us more.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261224-ukraine-and-russia-trade-blame-over-violations-as-christmas-truce-begins" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/24 23:39</span>
+    </div>
+
+    
+    <p class="title-ja">トルキエ、F-35の代わりにS-400を廃棄：ロシアは世界の武器市場を失うのか？</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/24/turkiye-drops-s-400s-for-f-35s-is-russia-losing-the-global-arms-market?traffic_source=rss" target="_blank" rel="noopener">Turkiye drops S-400s for F-35s: Is Russia losing the global arms market?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トルキエが何年も前に支払った6機のF-35戦闘機が「すべて出発する準備ができている」とドナルド・トランプ米大統領が12月14日に発表した。</p><p>第 5 世代のステルス ジェットは、高度な防空システムを回避し、飛行情報ハブとして機能し、敵のレーダーを嗅ぎつけ、空と地上の目標を検出します。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トルコのレジェップ・タイイップ・エルドアン大統領がしなければならなかったのは、そのようなシステム2つ、つまりアンカラに25億ドルの費用がかかり、F-35のレーダー信号と飛行挙動に関するデータを収集できるロシア製のS-400バッテリーを廃棄することだけだった。トルコ政府は木曜日、彼らの移送手続きを開始したと発表した。</p><p>トランプ大統領は、エルドアン大統領がS-400問題に「対処」し、アンカラの西側防衛エコシステムへのアクセスを回復したと述べた。</p><p>クレムリンはS-400を難攻不落、無敵、そして世界「最高」と称賛している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Six F-35 fighter jets that Turkiye paid for years ago are “ all set to go “, US President Donald Trump announced on December 14.</p><p>The fifth-generation stealth jets bypass sophisticated air defence systems and serve as flying intelligence hubs, sniffing out enemy radars and detecting air and ground targets.</p><p>All Turkish President Recep Tayyip Erdogan had to do was get rid of two such systems – the Russian-made S-400 batteries that cost Ankara $2.5bn and could collect data on the F-35s’ radar signature and flight behaviour. Ankara said on Thursday that it had begun the process of transferring them.</p><p>Trump said that Erdogan “ took care ” of the S-400 problem, restoring Ankara’s access to the Western defence ecosystem.</p><p>The Kremlin hails the S-400s as impenetrable, invincible and the world’s “best”.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/24/turkiye-drops-s-400s-for-f-35s-is-russia-losing-the-global-arms-market?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/24 20:30</span>
+    </div>
+
+    
+    <p class="title-ja">休日の旅行は大きな混乱に直面している。そして、ウクライナ、ロシアで一時停戦が始まる</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/24/g-s1-161032/up-first-newsletter-holiday-travel-disruptions-economy-ukraine-russia-ceasefires" target="_blank" rel="noopener">Holiday travel faces major chaos. And, temporary ceasefire begins in Ukraine, Russia</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>冬の強力な嵐が東海岸に到来し、クリスマス旅行の繁忙期のピーク時に雪と雨をもたらしたことで、数千便が遅延した。</p><p>ホリデーショッピングシーズンは今日で終わります。米国経済にとって今は極めて重要な時期であり、小売業者は価格高騰と個人消費の増加により記録的な売上高を報告している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ロシアとウクライナは、進行中の戦争における3回の48時間停戦のうちの最初の停戦を開始した。戦闘の休止期間は、西洋正教会と東方正教会のクリスマスと新年と一致します。ロシアによる致命的な攻撃の日の後、ウクライナのクリスマスイブは今のところ静かだ。</p><p>トランプ大統領は、2期目の就任時に米国教育省を解体し、高等教育を改革すると約束した。彼の政権はこれまでのところこれらの目標の多くを達成しているが、政府機関を正式に閉鎖するには議会の議決が必要である。 NPRは、トランプ政権による連邦教育政策の変更について民主党主導の次期議会が何ができるかを評価するため、下院教育委員会のメンバーや教育政策の専門家と話をした。</p><p>レイ・ガンのレイ・ガン（サム・ロックウェル）。 Netflix /スカイダンス アニメーション キャプションを隠す</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Thousands of flights have been delayed after a powerful winter storm arrived on the East Coast, bringing snow and rain during the peak of the busy Christmas travel week.</p><p>The holiday shopping season concludes today. It is a crucial time for the U.S. economy, and retailers are reporting record sales driven by higher prices and increased consumer spending.</p><p>Russia and Ukraine have started the first of three 48-hour ceasefires in their ongoing war. The pauses in fighting coincide with Western and Eastern Orthodox Christmas and New Year's. So far, Christmas Eve in Ukraine has been quiet following a day of deadly Russian attacks.</p><p>President Trump pledged to dismantle the U.S. Education Department and reform higher education when he took office for a second term. His administration has achieved many of these goals so far, although officially closing the agency requires an act of Congress. NPR spoke with members of the House education committee and education policy experts to assess what the incoming Democrat-led Congress can do about the Trump administration's changes to federal education policy:</p><p>Ray Gunn (Sam Rockwell) in Ray Gunn. Netflix /Skydance Animation hide caption</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/24/g-s1-161032/up-first-newsletter-holiday-travel-disruptions-economy-ukraine-russia-ceasefires" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/25 01:04</span>
+    </div>
+
+    
+    <p class="title-ja">オマーン沖でタンカーが衝突、インド人乗組員２人行方不明</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/24/two-indian-crew-missing-after-tankers-struck-off-oman-coast?traffic_source=rss" target="_blank" rel="noopener">Two Indian crew missing after tankers struck off Oman coast</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドは、インド人乗組員１３人を乗せた石油タンカーがオマーン近郊で攻撃を受け、少なくとも２人が行方不明、３人が負傷したと発表した。</p><p>インド外務省は木曜日の声明で、ニカラグア船籍の船舶MT AL TARFを標的とした攻撃を非難し、事件後に少なくとも8人のインド人乗組員が安全に救助されたと付け加えた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>負傷した３人は治療のためオマーンの病院に搬送されたが、２人が依然として行方不明であると発表した。</p><p>外務省は「商船や船員に対する攻撃が続いていることは重大な懸念事項だ」と述べ、「これらの攻撃は終結し、国際水路における妨げのない安全な航行を早期に回復しなければならない」と強調した。</p><p>サルバナンダ・ソノワル港湾・海運・水路大臣は、捜索救助活動が「オマーン沿岸警備隊によって積極的に行われている」中、インドは「継続的に状況を監視している」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>India says at least two people are missing and three others have been injured after an oil tanker carrying 13 Indian crew members came under attack near Oman.</p><p>In a statement on Thursday, India’s Foreign Ministry condemned the attack targeting the Nicaragua-flagged vessel, MT AL TARF, adding that at least eight Indian crew members had been rescued safely after the incident.</p><p>It said the three who were injured were taken to Omani hospitals for treatment, while two people remain missing.</p><p>“The continued attacks on commercial vessels and seafarers are a matter of grave concern,” said the Foreign Ministry while emphasising that “these attacks must end and unimpeded and safe navigation through international waterways must be restored at the earliest”.</p><p>Minister of Ports, Shipping and Waterways Sarbananda Sonowal said India was “continuously monitoring the situation” as search and rescue operations are “actively underway by the Omani Coast Guard”.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/24/two-indian-crew-missing-after-tankers-struck-off-oman-coast?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/24 22:07</span>
+    </div>
+
+    
+    <p class="title-ja">ベツレヘムは占領下のヨルダン川西岸地区のより良い未来への希望を込めてクリスマスを祝う</p>
+    <p class="title-en"><a href="https://www.france24.com/en/middle-east/20261224-bethlehem-celebrates-christmas-with-hopes-for-post-war-future-in-occupied-west-bank" target="_blank" rel="noopener">Bethlehem celebrates Christmas with hopes for better future in occupied West Bank</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ベツレヘムは、ヨルダン川西岸での暴力の再燃、継続中のイスラエルによるガザ攻撃、米国とイスラエルの対イラン戦争で特徴付けられた1年を経て、今後のより良い日々への期待を込めて木曜日にクリスマス祝賀行事を開始した。この祝日は、占領下のパレスチナ領土における入植者の暴力を取り締まると約束したガディ・アイゼンコット首相の下で新イスラエル政府が樹立されてから２週間後に行われる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Bethlehem kicked off its Christmas celebrations Thursday with hopes for better days ahead, following a year marked by a resurgence of violence in the West Bank, ongoing Israeli strikes on Gaza and the US-Israeli war against Iran. The holiday comes two weeks after the creation of a new Israeli government under Prime Minister Gadi Eisenkot, who promised to crack down on settler violence in the occupied Palestinian territory.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/middle-east/20261224-bethlehem-celebrates-christmas-with-hopes-for-post-war-future-in-occupied-west-bank" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/24 21:47</span>
+    </div>
+
+    
+    <p class="title-ja">なぜイランのトップ大学がランキングで順位を落としているのでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-are-iran-s-top-universities-slipping-in-the-rankings/a-80270011?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why are Iran's top universities slipping in the rankings?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>少なくともイラン当局が推進した説によれば、イランの大学は 1990 年代後半から 2010 年代後半にかけて驚くべき進歩を遂げた。</p><p>彼らは、1997年にはイランの研究者が年間約1,000本の論文を発表し、2018年までに5万本にまで増加したという事実を指摘している。同時に、批評家たちは、研究者が国外に流出し、大学が疑わしい理由で教員を解雇し、多くの学生が研究の継続を妨げられていると主張した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>現在、イランで最も有名な大学のいくつかが国際ランキングで地位を失いつつある。</p><p>テヘラン大学は今年、2027年のQSアジア大学ランキングで21位下がって114位となり、大陸のトップ100の大学から脱落した。同じくテヘランにあるシャリフ工科大学は124位から130位に後退した。イラン南部のシラーズ大学は２４１位から３０３位に下がった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Iran 's universities made incredible strides between the late 1990s and the late 2010s — at least according to the narrative pushed by the Iranian authorities.</p><p>They point to the fact that, in 1997, Iranian researchers published about 1,000 papers a year, and rose to 50,000 by 2018. At the same time, critics argued that researchers were leaving the country, universities were dismissing faculty members for dubious reasons and many students had been barred from continuing their studies.</p><p>Now, several of Iran's best-known universities are losing ground in international rankings.</p><p>The University of Tehran fell 21 places this year to 114th place in the 2027 QS Asia University Rankings , dropping out of the top 100 universities in the continent. Sharif University of Technology, also located in Tehran, slipped from 124th to 130th. Shiraz University in southern Iran fell from 241st to 303rd.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-are-iran-s-top-universities-slipping-in-the-rankings/a-80270011?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/23 21:14</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ氏とアイゼンコット氏は戦争への新たなアプローチを示唆している。そして、休暇旅行に何を期待するか</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/23/g-s1-160904/up-first-newsletter-trump-gadi-eisenkot-american-red-cross-holiday-travel" target="_blank" rel="noopener">Trump, Eisenkot signal new approach to war. And, what to expect from holiday travel</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ大統領は、米国とイスラエルは近いうちに再びイランを攻撃する予定はないと述べた。同氏はイスラエルのガディ・アイゼンコット首相と会談した後、マール・ア・ラーゴのリゾートでこの発表を行った。会談中、両首脳はイスラエルがシリアから軍隊を撤退させることと、トランプ大統領のガザ計画の次のステップについて話し合った。</p><p>アメリカ赤十字社は、歴史あるワシントンD.C.の本部をトランプ図書館財団に売却するというトランプ政権の計画に反対している。民主党と監視団体は政権の動きを違法だと主張し、これと戦うことを約束した。連邦政府はキャンパスを所有していますが、1913 年に赤十字にキャンパスを本部として永久使用することを許可しました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>連邦航空局は、クリスマスの旅行週間がここ数十年で最も混雑すると予想しているため、今日何百万人ものアメリカ人が旅行しています。そうした旅行者の多くは、国の大部分を襲い、大雪、激しい雷雨、強風をもたらす大規模な冬の嵐と戦うことになる。</p><p>健全か誇大宣伝か？は、読者やリスナーがオンラインでの健康に関する主張に関して真実とフィクションを区別できるよう支援する NPR シリーズです。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Trump says that the U.S. and Israel don't plan to attack Iran again soon. He made his announcement at his Mar-a-Lago resort after meeting with Israeli Prime Minister Gadi Eisenkot. During their conversation, the two leaders discussed Israel pulling its forces out of Syria and the next steps in Trump's plan for Gaza.</p><p>The American Red Cross is opposing the Trump administration's plan to sell its historic Washington, D.C., headquarters to the Trump Library Foundation. Democrats and watchdog groups have called the administration's move unlawful and pledged to fight it. The federal government owns the campus, but in 1913 it granted the Red Cross permanent use of the campus as its headquarters.</p><p>Millions of Americans are traveling today as the Federal Aviation Administration anticipates the busiest Christmas travel week in decades. Many of those travelers will contend with a major winter storm hitting much of the country, bringing heavy snow, severe thunderstorms and strong winds.</p><p>Healthy or Hype? is an NPR series helping readers and listeners sort truth from fiction when it comes to online health claims.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/23/g-s1-160904/up-first-newsletter-trump-gadi-eisenkot-american-red-cross-holiday-travel" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/25 00:31</span>
+    </div>
+
+    
+    <p class="title-ja">パキスタンの葬儀で自爆テロ、少なくとも19人死亡</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c3j44v14x8wzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">At least 19 people killed in suicide bombing at Pakistan funeral</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パキスタン北西部の葬儀での自爆テロにより、少なくとも19人が死亡、50人以上が負傷したと当局者が発表した。</p><p>木曜日の葬儀は、前日に銃撃された2人のカイバル・パクトゥンクワ州バラ地区で執り行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>目撃者はAFPに対し、「私たちが葬儀の祈りを終えたちょうどその時、突然の爆発が起こり、広範囲にわたる惨状を引き起こした」と語った。報道によれば、爆撃による死者数はさらに増加する可能性がある。</p><p>どの団体も犯行声明を出していない。地元警察は、当局がパキスタンのタリバンを表す用語であるフィトナ・アル・ハワリジへの攻撃を非難した。関与を否定している。</p><p>目撃者はAFPに対し、出席者らは愛する人を捜索中「深刻な苦痛と悲しみの状態」にあり、「遺体や負傷者がいたるところに横たわっていた」と語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A suicide bombing at a funeral in northwest Pakistan has killed at least 19 people and wounded more than 50 others, officials say.</p><p>Thursday's funeral in the Bara area of Khyber Pakhtunkhwa province was being held for two people who had been shot the previous day.</p><p>"Just as we finished the funeral prayer... there was a sudden explosion, causing widespread devastation," a witness told AFP. Reports suggest the death toll from the bombing could rise further.</p><p>No group has claimed responsibility. Local police blamed the attack on Fitna al Khawarij - a term the authorities use to describe the Pakistani Taliban. It has denied any involvement.</p><p>The witness told AFP attendees were "in a state of severe distress and grief" while searching for loved ones: "Bodies and injured people lay everywhere."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c3j44v14x8wzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/24 21:56</span>
+    </div>
+
+    
+    <p class="title-ja">インドとパキスタン、古い争いと新たな非難で2026年を終える</p>
+    <p class="title-en"><a href="https://www.dw.com/en/india-and-pakistan-close-2026-with-old-rows-new-accusations/a-80292177?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">India and Pakistan close 2026 with old rows, new accusations</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドとパキスタンは、新たな非難や外交的抗議、そしてライバル国家間の相違を解決するための正式な対話が行われないまま、2026年を終えようとしている。</p><p>パキスタンは最近、バロチスターン州南西部のレコ・ディク鉱山プロジェクトに対する今月の致命的な攻撃にニューデリーが関与していると非難した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この暴行により、外国人３人を含む８人が死亡した。パキスタンのアシム・イフティカール・アハマド外務大臣は、捜査当局がインドの役割を示す具体的な証拠を発見したと述べた。</p><p>記者会見に臨んだパキスタン軍報道官アフマド・シャリフ・チョードリー氏は、ニューデリーが在アフガニスタン大使館を通じて禁止されたパキスタン団体に数百万ドルを流したと主張した。</p><p>しかしインドはこの主張を「根拠がない」として拒否し、イスラマバードが自国の安全保障上の失敗から注意をそらしていると非難した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>India and Pakistan are ending 2026 with fresh accusations, diplomatic protests and no formal dialogue to resolve the differences between the two rival nations.</p><p>Pakistan recently accused New Delhi of being involved in this month's deadly attack on the Reko Diq mining project in southwestern Balochistan province.</p><p>The assault killed eight people, including three foreign nationals . Pakistan’s Foreign Secretary Asim Iftikhar Ahmad said investigators had found concrete evidence of an Indian role.</p><p>Pakistan's military spokesman Ahmad Sharif Chaudhry, who addressed the press conference, alleged that New Delhi had channeled millions of dollars to banned Pakistani groups through its embassy in Afghanistan.</p><p>But India rejected the allegations as "baseless," accusing Islamabad of deflecting attention from its own security failures.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/india-and-pakistan-close-2026-with-old-rows-new-accusations/a-80292177?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/24 20:37</span>
+    </div>
+
+    
+    <p class="title-ja">バングラデシュ：ハシナ氏は死刑判決にもかかわらず復帰を計画</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261224-bangladesh-hasina-plans-return-despite-death-sentence" target="_blank" rel="noopener">Bangladesh: Hasina plans return despite death sentence</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>失脚したバングラデシュのシェイク・ハシナ首相は、2年以上インドに亡命していた後、土曜日に帰国する予定であると伝えられている。人道に対する罪で死刑を宣告された彼女の計画的な復帰により政治的緊張が高まり、11月以来の政治衝突で少なくとも26人が死亡している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ousted Bangladeshi prime minister Sheikh Hasina reportedly plans to return to the country on Saturday, after more than two years in exile in India. Sentenced to death for crimes against humanity, her planned return has heightened political tensions, with at least 26 people killed in political clashes since November.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261224-bangladesh-hasina-plans-return-despite-death-sentence" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/24 19:00</span>
+    </div>
+
+    
+    <p class="title-ja">タリバンは女性のポリオワクチン接種者を追放したばかりだ。ある女性の反応：「何日も泣き続けた」</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/24/g-s1-160403/polio-vaccinator-afghanistan-taliban" target="_blank" rel="noopener">Taliban just ousted female polio vaccinators. One woman's reaction: 'I wept for days'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>20歳のとき、この若い女性はアフガニスタン北部の州でポリオワクチン接種者としての職を確保した。それは彼女が夢見ていた医師のキャリアとはまったく異なりましたが、それでも十分でした。彼女は生計を立てていた。彼女には両親と暮らしていた家から出る理由があった。</p><p>2年後の今、彼女はその地位を失った。タリバンは11月、女性がワクチン接種員として働くことを禁止すると布告した。これは女性の教育やキャリアの選択肢を妨げる一連の禁止措置の最新のものである。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼女はNPRによる電話インタビューに応じたが、禁止について批判的に発言したタリバンからの影響を恐れて、イニシャル（ZH）のみを使用するよう求めた。</p><p>タリバンが彼女の野望を挫折させたのはこれが初めてではない。高校卒業まであと 1 年となった 11 年生のとき、彼女は合格して「医学部に入学できる」という希望を持って大学入学試験の準備をしていたと ZH さんは回想します。</p><p>2023年、タリバンは女性が大学で学ぶことを禁止した。 「夢が打ち砕かれるとは想像もしていませんでした」と彼女は語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At age 20, the young woman secured a job as a polio vaccinator in her northern province of Afghanistan. It wasn't exactly the medical career she had dreamed of, but it was good enough. She was earning a living; she had a reason to step out of the home she shared with her parents.</p><p>Now, two years later, she has lost that position. In November, the Taliban decreed that women can no longer work as vaccinators — the latest in a series of bans that block the education and career options of women.</p><p>She agreed to a phone interview by NPR but asked that only her initials be used — ZH — fearing repercussions from the Taliban for speaking critically about their ban.</p><p>This is not the first time the Taliban have derailed her ambitions. In grade 11, just one year away from graduating from high school, ZH recalls, she was preparing for the university entrance exam with the hope that she would pass and be able to "enroll in medical school."</p><p>In 2023, the Taliban banned women from studying at the university. "I never imagined that my dreams would be destroyed," she said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/24/g-s1-160403/polio-vaccinator-afghanistan-taliban" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/25 01:36</span>
+    </div>
+
+    
+    <p class="title-ja">ボリビア北部の浸水した金鉱山から鉱山労働者26人が救出</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/24/aje-onl-nf_26-bolivian-miners-rescued-from-flooded-gold-mine-241226?traffic_source=rss" target="_blank" rel="noopener">26 miners rescued from flooded gold mine in northern Bolivia</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ボリビア北部の浸水した金鉱山から鉱山労働者26人が救出</p><p>ボリビア北部で月曜日の夜から浸水したサン・ロレンソ・デ・ルリアカニ金鉱山に閉じ込められていた鉱山労働者26人が救出された。鉱山労働者1名が死亡した。記録的な大雨に伴うエルニーニョ現象が洪水を引き起こし、ラパス北部全域で少なくとも７人が死亡した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>26 miners rescued from flooded gold mine in northern Bolivia</p><p>26 miners were rescued in northern Bolivia after being trapped since Monday night in the flooded San Lorenzo de Luriacani gold mine. One miner died. Heavy rains tied to a record El Nino triggered the flooding, which has killed at least seven people across northern La Paz.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/24/aje-onl-nf_26-bolivian-miners-rescued-from-flooded-gold-mine-241226?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/25 00:29</span>
+    </div>
+
+    
+    <p class="title-ja">ISS宇宙飛行士、冷却ポンプ交換のためクリスマスイブに船外活動</p>
+    <p class="title-en"><a href="https://www.france24.com/en/technology/20261224-astronauts-make-christmas-eve-spacewalk-to-replace-iss-cooling-pump" target="_blank" rel="noopener">ISS astronauts make Christmas Eve spacewalk to replace cooling pump</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>カナダのジョシュア・クトリク氏とNASAのアニル・メノン氏は木曜日、クリスマスイブを過ごし、故障した冷却ポンプを交換するために国際宇宙ステーションの外で船外活動を開始した。クリスマス修理は、月曜日に2つの冷却ループのうちの1つが停止した後、バックアップを復旧することを目的としているが、NASAは乗組員は無事だとしている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Joshua Kutryk of Canada and NASA’s Anil Menon spent Christmas Eve starting a spacewalk outside the International Space Station on Thursday to replace a failed cooling pump. The Christmas repair aims to restore backup after one of two cooling loops shut down Monday, though NASA says the crew is safe.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/technology/20261224-astronauts-make-christmas-eve-spacewalk-to-replace-iss-cooling-pump" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/24 22:07</span>
+    </div>
+
+    
+    <p class="title-ja">ペルー、救助活動続く中土砂崩れ死者数急増</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c84gg2pgvzgzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Peru landslide death toll jumps as rescue efforts continue</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ペルーで土砂崩れが発生し、車両が埋まり、高速道路の一部が破壊され、少なくとも５４人が死亡、６０人以上が行方不明となっている。</p><p>すでに数十年、おそらく数世紀で最も強いエルニーニョ現象に関連した大雨の後、月曜、壊滅的な地滑りが同国の南部プーノ地域を襲った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>地方当局は水曜日、行方不明者の親族が岩と泥で満たされた川床に横転したひっくり返った車両の中から生存者を捜索するためにつるはしやシャベルを使用し、死者数を更新した。</p><p>地元の緊急作戦責任者ジョン・カマ氏は「状況は非常に危機的だ。複数の救助部隊が出動している」と述べた。</p><p>泥と岩の雪崩により、首都リマの南東約1,400キロ（870マイル）にある住宅19軒と高速道路2キロが破壊された。当局は、数十人の乗客を乗せたバス２台を含む車両に衝突したと発表した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least 54 people have been killed and 60 more are missing after a landslide in Peru buried vehicles and destroyed part of a highway.</p><p>The devastating landslide hit the country's southern Puno region on Monday after heavy rains linked to the El NiÃ±o phenomenon, which is already the strongest in decades and possibly centuries .</p><p>Regional authorities updated the death toll on Wednesday as relatives of those missing used picks and shovels to search for survivors among crushed vehicles lying overturned in a riverbed filled with rocks and mud.</p><p>"The situation is very critical. Several rescue units are being mobilised," local emergency operations chief John Ccama said.</p><p>The avalanche of mud and rock destroyed 19 homes and a 2km stretch of a highway about 1,400km (870 miles) south-east of the capital, Lima. Authorities said it struck vehicles, including two buses carrying dozens of passengers.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c84gg2pgvzgzo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/23 18:41</span>
+    </div>
+
+    
+    <p class="title-ja">元駐イスラエル米国大使、ガディ・アイゼンコット氏とトランプ氏の会談について語る</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/23/nx-s1-6088894/former-u-s-ambassador-to-israel-on-gadi-eisenkots-meeting-with-trump" target="_blank" rel="noopener">Former U.S. ambassador to Israel on Gadi Eisenkot's meeting with Trump</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>NPRのレイラ・ファデル氏は、マール・ア・ラーゴで行われたトランプ大統領とイスラエルのガディ・アイゼンコット新首相との火曜日の会談について元駐イスラエル米国大使ダニエル・シャピロ氏と語った。</p><p>NPR プログラミングのトランスクリプトの精度と可用性は異なる場合があります。トランスクリプト テキストは、エラーを修正したり、音声の更新に一致させるために改訂される場合もあります。音声は、元の放送または出版後に編集される場合があります。 NPR の番組の信頼できる記録は音声記録です。 NPR のプラットフォームと製品には、サードパーティによって作成されたプログラムも含まれていることに注意してください。 NPR はそのコンテンツのトランスクリプトを保証できず、一部のトランスクリプトは自動ツールまたはその他のツールを使用して作成される場合があります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>NPR's Leila Fadel speaks with Daniel Shapiro, former U.S. ambassador to Israel, about Tuesday's meeting between President Trump and new Israeli Prime Minister Gadi Eisenkot in Mar-a-Lago.</p><p>Accuracy and availability of transcripts for NPR programming may vary. Transcript text may also be revised to correct errors or match updates to audio. Audio may be edited after its original broadcast or publication. The authoritative record of NPR’s programming is the audio record. Please note that NPR platforms and products also include some programming produced by third parties; NPR cannot guarantee transcripts for that content and some transcripts may be produced using automated or other tools.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/23/nx-s1-6088894/former-u-s-ambassador-to-israel-on-gadi-eisenkots-meeting-with-trump" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/24 23:19</span>
+    </div>
+
+    
+    <p class="title-ja">アフリカCDC「コンゴ民主共和国との戦闘によりエボラ出血熱の封じ込めは困難」</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/24/ebola-hard-to-contain-due-to-drc-fighting-says-africa-cdc?traffic_source=rss" target="_blank" rel="noopener">‘Ebola hard to contain due to DRC fighting’, says Africa CDC</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アフリカCDC「コンゴ民主共和国東部での戦闘によりエボラ出血熱の封じ込めは困難」</p><p>アルジャジーラのマラ・ラヤン氏との独占インタビューで、アフリカCDC事務局長のジーン・カセヤ氏は、コンゴ民主共和国東部で政府軍と武装勢力の間で続いている戦闘によりエボラ出血熱の封じ込めが困難になっていると述べ、流行が大陸を越えて拡大する可能性があると警告した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>‘Ebola hard to contain due to fighting in eastern DRC’, says Africa CDC</p><p>In an exclusive interview with Al Jazeera’s Marah Rayan, Africa CDC Director General Jean Kaseya says ongoing fighting between government forces and armed groups in eastern DRC is making it difficult to contain Ebola, warning that the outbreak could spread beyond the continent.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/24/ebola-hard-to-contain-due-to-drc-fighting-says-africa-cdc?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/24 21:35</span>
+    </div>
+
+    
+    <p class="title-ja">ジンバブエの著名な反制裁活動家、南アフリカで射殺される</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw0779pndgngo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Prominent Zimbabwean anti-sanctions activist shot dead in South Africa</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>南アフリカ警察は、ジンバブエの著名な政治活動家ルテンド・マティニャラレさんが首都プレトリア近郊で別の男とともに射殺されたことを受け、二重殺人事件の捜査を開始した。</p><p>彼らは日曜日に車内で銃撃による傷を負った状態で発見され、運転席側の窓には複数の弾痕が見られた。二人目の男の身元はまだ判明していない。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>警察の広報担当者は、殺人・強盗部隊と追跡チームが捜査のために投入されたと述べた。</p><p>40歳のマティンヤラレ氏は、ジンバブエ与党ザヌ・PFの声高な支持者としてキャリアを築き、米国とEUの制裁解除を求めて運動したが、最近は政府に対してより批判的になっていた。</p><p>ロバート・ムガベがジンバブエ大統領だった2000年代初頭、暴力と政敵への脅迫の激化に対応して、この南部アフリカの国に制裁が課された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>South African police have launched a double murder inquiry after prominent Zimbabwean political activist Rutendo Matinyarare was shot dead alongside another man near the capital, Pretoria.</p><p>They were found with gunshot wounds inside a car on Sunday, with multiple bullet holes visible on the driver's side window. The identity of the second man is yet to be established.</p><p>A police spokesperson said the murder and robbery unit, together with tracking teams, had been deployed to investigate.</p><p>Matinyarare, 40, made his career as a vocal supporter of Zimbabwe's ruling Zanu-PF party and campaigned for the lifting of US and EU sanctions, though he had become more critical of the government of late.</p><p>Sanctions were imposed on the southern African nation in the early 2000s in response to the escalation of violence and intimidation of political opponents when Robert Mugabe was Zimbabwe's president.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw0779pndgngo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-25";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
