@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月26日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">3</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">3</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/26 01:09</span>
+    </div>
+
+    
+    <p class="title-ja">教皇レオ、クリスマスの祝福でウクライナ、ガザ、スーダンの子供たちのために祈る</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/crp331wp7gnlo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Pope Leo prays for children in Ukraine, Gaza and Sudan in Christmas blessing</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>教皇レオ14世はバチカンでの毎年恒例のクリスマスの祝福の中で、ガザ、ウクライナ、スーダンの子どもたちの苦しみを強調し、キリスト誕生のメッセージは「人類と共に行動する」ための「警鐘」であると述べた。</p><p>「幼子イエスは、私たちの世界の暗闇を照らすために、夜の暗闇の中で生まれました。しかし、暗闇はどれほど抵抗力があり、暗闇は依然として私たちを取り囲んでいるのでしょう」と教皇は述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼は若者の暴力や「利益への渇望によってさらに動かされる社会」の闇、そして孤独でホームレスの人々が感じている闇について語った。</p><p>「私たちが生きている時代は、驚異的な技術の進歩だけでなく、非常に多くの矛盾も抱えており、私たちの良心の目覚めが求められています。」と彼は語った。</p><p>教皇は金曜日、サン・ピエトロ大聖堂で話を聞くために集まった人々に対し、ガザには「不十分な」人道支援が届けられており、ガザの子供たちの「窮状」は「不十分な人道支援とここ数カ月の雨によってさらに悪化している」と語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Pope Leo XIV has highlighted the suffering of children in Gaza, Ukraine and Sudan in his annual Christmas Day blessing at the Vatican, saying the message of Christ's birth is a "wake-up call" to "act with humanity".</p><p>"The baby Jesus is born in the gloom of the night to illumine the darkness of our world... Yet how resistant the darkness is, how much it still surrounds us," the Pope said.</p><p>He spoke of the darkness of youth violence and "societies driven more by the thirst for profit", as well as that felt by the lonely and homeless.</p><p>"The age in which we live, marked by extraordinary technological advances but also by so many contradictions, demands an awakening of our conscience," he said.</p><p>The Pope told those assembled to hear him at St Peter's Basilica on Friday that "insufficient" humanitarian aid had been delivered to Gaza and that the "plight" of children there "has been made worse by insufficient humanitarian aid and the rains of recent months".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/crp331wp7gnlo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/26 00:11</span>
+    </div>
+
+    
+    <p class="title-ja">ヨーロッパの極右はクリスマスを救うと主張する。でも誰から？</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news-analysis/2026/12/25/europes-far-right-says-it-is-saving-christmas-but-from-whom?traffic_source=rss" target="_blank" rel="noopener">Europe’s far right says it is saving Christmas; but from whom?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ルートン生まれの好戦的な極右反イスラム活動家、トミー・ロビンソンはここ数週間、「キリストをクリスマスに戻す」という使命に取り組んでいる。</p><p>同氏は、「クリスマスのイスラム化」が西洋のお祭りの伝統を侵食しており、聖書に登場する神の子でイスラム教徒から預言者として崇められているキリストをお祝いの場に戻さなければならないと主張する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼の運動は、昨年刑務所内でキリスト教への改宗を公言してから数カ月以内に始まった。</p><p>2025年12月にはロンドン中心部のホワイトホールで野外キャロルコンサートを開催し、約1,000人を集め、今月2回目も開催された。</p><p>同氏はソーシャルメディア上で、クリスマスメッセージの中でイエスについて言及せず「『難民』について口うるさく言っている」とアイルランドのキャサリン・コノリー大統領を非難し、これを「国家の絶対的な自殺」と呼んだ。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Tommy Robinson, the combative Luton-born far-right anti-Islam activist, has been on a mission in recent weeks: to “put Christ back into Christmas”.</p><p>The “Islamification of Christmas”, he argues, is eroding Western festive traditions, and Christ, the son of God in the Bible and a figure revered by Muslims as a prophet, must be brought back into celebrations.</p><p>His campaign began within months of his professed conversion to Christianity in prison last year.</p><p>In December 2025, he held an outdoor carol concert in Whitehall, central London, which drew about 1,000 people, with a second held this month.</p><p>On social media, he lambasted Irish President Catherine Connolly, who he said “harps on about ‘refugees'” in her Christmas message and did not mention Jesus, calling it the “absolute suicide of a nation”.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news-analysis/2026/12/25/europes-far-right-says-it-is-saving-christmas-but-from-whom?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/25 23:42</span>
+    </div>
+
+    
+    <p class="title-ja">フィンランド、「重大かつ異例の」領空侵犯でロシア大使を召喚</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261225-finland-summons-russian-ambassador-after-serious-and-exceptional-violation-of-country-s-airspace" target="_blank" rel="noopener">Finland summons Russian ambassador after 'serious and exceptional' violation of country's airspace</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フィンランド外務省は金曜日、今週初めにフィンランドの戦闘機がロシアの巡航ミサイルとみられる物体を撃墜した「重大かつ異例の」領空侵犯を巡り、ロシア大使を召喚した。 Kh-101として知られる巡航ミサイルは、ウクライナの都市やエネルギーインフラに対するロシアの攻撃に広く使用されている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Finland's foreign ministry on Friday summoned Russia's ambassador over the "serious and exceptional" violation of the country's airspace earlier this week in which a Finnish fighter jet shot down an object believed to be a Russian cruise missile. The cruise missile, known as a Kh-101, has been extensively used in Russian attacks on Ukrainian cities and energy infrastructure.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261225-finland-summons-russian-ambassador-after-serious-and-exceptional-violation-of-country-s-airspace" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/25 19:51</span>
+    </div>
+
+    
+    <p class="title-ja">ジョージア州の代理出産産業は急成長しているが、それにはどれくらいの費用がかかるのだろうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/georgia-s-surrogacy-industry-is-booming-but-at-what-cost/a-79629971?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Georgia's surrogacy industry is booming, but at what cost?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>3年前、ハンブルク在住のオルガさん（40歳）とダニエルさん（二人とも身元を守るために名前を変えた）は、代理母のサービスを利用することに決めた。しかし、ドイツでは代理出産は違法であり、代理出産によって子供が生まれた人は、ドイツの裁判所で法的な親子関係の認定を求めなければならない。</p><p>オルガはドイツ国民ですが、ロシアで生まれ育ちました。だからこそ、夫妻はロシアの代理出産市場についてもっと知りたいと思ったのだ。しかし、2022年以降、外国人顧客がロシアの代理出産契約に署名することは禁止されている。ロシアによるウクライナへの全面侵攻後、代理母と予定の親との間を仲介する多くの国際機関がジョージアに移転した。それで、オルガとダニエルはそこへ行きました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>コーカサス地方の山岳地帯にあるジョージアは近年、代理母として働くために世界中から女性たちが集まる、一種の代理出産の中心地となっている。ジョージア州公共サービス開発庁によると、2023年には全米で3,000人以上の代理母が登録された。 2012年以来、彼らは5,000人以上の子供を出産しました。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Three years ago, Olga, 40, and Daniel (both names changed to protect their identities) from Hamburg decided to employ the services of a surrogate mother. But surrogacy is illegal in Germany, and people whose children are born through surrogacy must pursue the legal recognition of their parenthood in German courts.</p><p>Olga is a German citizen but was born and raised in Russia . That's why the couple wanted to learn more about the surrogacy market in Russia. But foreign customers have been banned from signing Russian surrogacy contracts since 2022. After Russia's full-scale invasion of Ukraine , many international agencies that liaise between surrogates and intended parents moved to Georgia . So, Olga and Daniel traveled there.</p><p>In recent years, Georgia, a mountainous country in the Caucasus region, has become a sort of surrogacy hub, with women traveling from all over the world to work as surrogates. According to Georgia's Public Service Development Agency, over 3,000 surrogate mothers were registered in 2023 across the country. Since 2012, they've given birth to over 5,000 children.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/georgia-s-surrogacy-industry-is-booming-but-at-what-cost/a-79629971?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/25 22:20</span>
+    </div>
+
+    
+    <p class="title-ja">イラン：抗議活動から1年、正義のない犠牲者</p>
+    <p class="title-en"><a href="https://www.dw.com/en/iran-victims-without-justice-one-year-after-protests/a-80295560?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Iran: Victims without justice one year after protests</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>多くのイランの家族にとって、2025年末と2026年の初めが、自分たちの人生を「以前」と「後」に分ける境界線となる。</p><p>イランでは今、抗議活動が行われていました。反政府集会は12月28日にテヘランで商店主の抗議活動から始まり、大学生らもすぐに運動に参加した。米国とイスラエルがイランに対する空爆を開始する2か月も経たないうちに、政権は経済的苦境と社会的不平等を理由に人々が街頭に繰り出すという大きな内部脅威に直面していた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>2026 年 1 月、つまりイランの公式暦では 1404 年 1 月までに、行進は全国的な暴動に発展しました。</p><p>政権の対応は残忍だった。米国に本拠を置く独立系イラン人権監視機関人権活動家通信社（HRANA）の報道『クリムゾン・ウィンター』によると、最初の50日間で少なくとも7,007人が殺害された。</p><p>この中には、抗議活動参加者6,488人、子供236人、抗議活動をしていない民間人76人、軍と政府の治安部隊207人が含まれている。同グループはまた、負傷した民間人25,846名と逮捕者53,777名（未成年者と学生555名を含む）を記録した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>For many Iranian families, the end of 2025 and the beginning of 2026 mark the line that separates their lives into "before" and "after."</p><p>In Iran, this was a time of protest . The anti-government rallies started with a shopkeeper protest in Tehran on December 28, and university students quickly joined the movement. Less than two months before the US and Israel launched airstrikes against Iran, the regime was facing a major internal threat with people taking to the streets over economic hardship and social inequality .</p><p>By January 2026, or Dey 1404 by the official Iranian calendar, the marches grew into nationwide unrest .</p><p>The regime's response was brutal . According to The Crimson Winter, a report by the Human Rights Activists News Agency (HRANA), an independent, US-based Iranian rights monitor, at least 7,007 people were killed in the first 50 days.</p><p>This included 6,488 protesters, 236 children, 76 non-protesting civilians, and 207 military and government security forces. The group also documented 25,846 injured civilians and 53,777 arrests (including 555 minors and students).</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/iran-victims-without-justice-one-year-after-protests/a-80295560?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/25 21:05</span>
+    </div>
+
+    
+    <p class="title-ja">ガザの未亡人たち: 母性、トラウマ、終わりのない責任の間で</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/features/2026/12/25/gazas-widows-between-motherhood-trauma-and-endless-responsibilities?traffic_source=rss" target="_blank" rel="noopener">Gaza’s widows: Between motherhood, trauma and endless responsibilities</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ガザ地区ヌセイラット – 2023年10月にガザ地区でイスラエルによるパレスチナ人に対する虐殺戦争が始まった際に夫が行方不明になって以来、ジハン・アル・スーリさんは新たな現実を強いられている。</p><p>ガザ中部ヌセイラト出身の36歳の彼女は、それまで一家の大黒柱である夫と責任を分担していたが、突然5人の子どもを唯一の養育者とすることになった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>それ以来、彼女は厳しい生活環境と定期的な収入源のない中で、食料と必需品を確保するのに苦労しています。</p><p>「最も難しいのは、テーブルに食べ物を並べることから子供たちの世話をし、彼らのニーズを満たすまで、すべてを一人で行わなければならないことです」と、食料、医薬品、その他の基本的な物品を入手するための支援を求めて慈善団体や援助団体を繰り返し訪問しているアル・スーリさんは語った。</p><p>夫の運命が不明なため、アル・スーリさんは今、母親と父親の両方の役割を果たさなければならず、子供たちの物質的および精神的なニーズに配慮しなければなりません。 「特に思春期の私の2人の子供たちは、父親の存在と指導を必要としています」と彼女は言いました。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Nuseirat, Gaza Strip – Jihan al-Souri has been forced into a new reality since her husband went missing at the beginning of Israel’s genocidal war against Palestinians in the Gaza Strip in October 2023.</p><p>The 36-year-old from Nuseirat in central Gaza suddenly became the sole provider for her five children, having previously shared responsibilities with her husband, the family’s main breadwinner.</p><p>Since then, she has been struggling to secure food and basic necessities amid harsh living conditions and no regular source of income.</p><p>“The hardest part is having to do everything alone – from putting food on the table to caring for my children and meeting their needs,” said al-Souri, who is repeatedly visiting charities and aid groups seeking help to access food, medicine and other basic items.</p><p>With the fate of her husband unknown, al-Souri must now fulfil the roles of both mother and father, caring for her children’s material and emotional needs. “My two adolescent children, in particular, need their father’s presence and guidance,” she said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/features/2026/12/25/gazas-widows-between-motherhood-trauma-and-endless-responsibilities?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/24 21:47</span>
+    </div>
+
+    
+    <p class="title-ja">なぜイランのトップ大学はランキングで順位を落としているのでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-are-iran-s-top-universities-slipping-in-the-rankings/a-80270011?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why are Iran's top universities slipping in the rankings?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>少なくともイラン当局が推進した説によれば、イランの大学は 1990 年代後半から 2010 年代後半にかけて驚くべき進歩を遂げた。</p><p>彼らは、1997年にはイランの研究者が年間約1,000本の論文を発表し、2018年までに5万本にまで増加したという事実を指摘している。同時に、批評家たちは、研究者が国外に流出し、大学が疑わしい理由で教員を解雇し、多くの学生が研究の継続を妨げられていると主張した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>現在、イランで最も有名な大学のいくつかが国際ランキングで地位を失いつつある。</p><p>テヘラン大学は今年、2027年のQSアジア大学ランキングで21位下がって114位となり、大陸のトップ100の大学から脱落した。同じくテヘランにあるシャリフ工科大学は124位から130位に後退した。イラン南部のシラーズ大学は２４１位から３０３位に下がった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Iran 's universities made incredible strides between the late 1990s and the late 2010s — at least according to the narrative pushed by the Iranian authorities.</p><p>They point to the fact that, in 1997, Iranian researchers published about 1,000 papers a year, and rose to 50,000 by 2018. At the same time, critics argued that researchers were leaving the country, universities were dismissing faculty members for dubious reasons and many students had been barred from continuing their studies.</p><p>Now, several of Iran's best-known universities are losing ground in international rankings.</p><p>The University of Tehran fell 21 places this year to 114th place in the 2027 QS Asia University Rankings , dropping out of the top 100 universities in the continent. Sharif University of Technology, also located in Tehran, slipped from 124th to 130th. Shiraz University in southern Iran fell from 241st to 303rd.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-are-iran-s-top-universities-slipping-in-the-rankings/a-80270011?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/26 01:09</span>
+    </div>
+
+    
+    <p class="title-ja">AIハッキングの疑いで韓国への旅行者86万人のデータが流出</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/25/suspected-ai-hack-compromises-data-of-860000-travellers-to-south-korea?traffic_source=rss" target="_blank" rel="noopener">Suspected AI hack compromises data of 860,000 travellers to South Korea</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>韓国税関は、AIを利用したサイバー攻撃の疑いで旅行者向けのオンライン申告システムが侵害され、推定86万人の個人データが流出したと発表した。</p><p>韓国関税庁は金曜日、火曜日にウェブサイトへの異常なアクセスを検知し、遮断するための緊急措置を講じたと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同サービスは、侵害の規模とどのように発生したかをまだ調査中であると述べた。</p><p>潜在的なデータ侵害には、名前、生年月日、パスポート番号の最初の 3 文字、税関申告の詳細、同行する家族の人数、乗組員のステータスなどが含まれます。</p><p>同庁はまた、今回の情報漏洩で個人情報が漏洩した疑いのある全員に通知し、韓国のスパイ機関とサイバーセキュリティー機関による合同安全検査を求める予定だ。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>South Korea’s customs agency announced that a suspected AI-assisted cyberattack had breached its online declaration system for travellers, exposing the personal data of an estimated 860,000 people.</p><p>The Korean Customs Service said on Friday that it detected abnormal access to the website on Tuesday and took emergency measures to block it.</p><p>The service said it was still investigating the scale of the breach and how it took place.</p><p>The potential data breach includes names, dates of birth, the first three characters of passport numbers, customs declaration details, the number of accompanying family members and crew member status.</p><p>The agency also plans to notify everyone suspected of having had their details leaked in the breach and seek a joint security inspection by South Korea’s spy agency and cybersecurity agency.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/25/suspected-ai-hack-compromises-data-of-860000-travellers-to-south-korea?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/25 23:50</span>
+    </div>
+
+    
+    <p class="title-ja">ミャンマー：カレン地方の緊張したクリスマス</p>
+    <p class="title-en"><a href="https://www.france24.com/en/myanmar-tense-christmas-in-karen-region" target="_blank" rel="noopener">Myanmar: Tense Christmas in Karen region</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ミャンマーは2021年の軍事クーデター以来内戦に見舞われており、民間人が暴力の矢面に立たされている。仏教徒が大多数を占めるこの国では、キリスト教徒のコミュニティが特に脆弱です。彼らにとって、クリスマスイブはお祝いの時期でもありますが、紛争が自分たちの安全を脅かし続けているため、恐怖の時期でもあります。東南アジア特派員アリックス・オスティアンがジャスティン・マッカリーの通訳とともに報じた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Myanmar has been gripped by civil war since a military coup in 2021, with civilians bearing the brunt of the violence. In the predominantly Buddhist country, Christian communities are particularly vulnerable. For them, Christmas Eve is a time of celebration but also fear, as the conflict continues to threaten their safety. South-East Asia correspondent Alix Ostian reports, with translation by Justin McCurry.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/myanmar-tense-christmas-in-karen-region" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/25 23:01</span>
+    </div>
+
+    
+    <p class="title-ja">中国、米国のチップ法をめぐる世界経済の混乱を警告</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c9x22ny8pjpno?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">China warns of global economic chaos over US chip law</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>中国は、米国のチップ輸出に対する新たな規制が法律として成立すれば「国際サプライチェーンの大規模な混乱と混乱」につながると警告した。</p><p>トランプ大統領は、週初めに議会がこの法案を可決した後、木曜日遅くに「署名する」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>これは、チップの輸出には、より厳格なライセンス条件、その所在地の追跡要件、チップ製造装置の管理の強化が求められることを意味する。</p><p>最先端のテクノロジーは AI 競争にとって極めて重要であり、Nvidia スキャンダルのせいで、それに対する監視の目が高まっています。</p><p>中国商務省はウェブサイトに掲載した異例の強力かつ直接的な声明で、この法案は「他国の主権を著しく妨害」し、「国際経済貿易秩序を著しく損なう」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>China has warned that new US controls on chip exports will lead to "massive disruption and chaos in international supply chains" if they become law.</p><p>Late on Thursday, President Trump said "I'll sign it" after Congress passed the legislation earlier in the week.</p><p>It means chip exports face tighter licensing conditions, requirements to keep track of their locations and more controls on chipmaking equipment.</p><p>The most advanced technology is crucial to the AI race, and scrutiny over it has increased because of the Nvidia scandal .</p><p>In an unusually strong and direct statement on its website, the Chinese Commerce Ministry said the legislation "seriously interferes with the sovereignty of other countries" and "severely undermines the international economic and trade order".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c9x22ny8pjpno?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/25 22:34</span>
+    </div>
+
+    
+    <p class="title-ja">バングラデシュ、シェイク・ハシナ元首相の帰国の可能性に構える</p>
+    <p class="title-en"><a href="https://www.dw.com/en/bangladesh-braces-for-possible-return-of-ex-pm-sheikh-hasina/a-80295739?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Bangladesh braces for possible return of ex-PM Sheikh Hasina</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>バングラデシュの追放されたシェイク・ハシナ元首相は月曜日までに帰国する予定であると同党は発表した。彼女の復帰の見通しは、彼女の故郷ゴパルガンジに結集した数千人の支持者を興奮させた。</p><p>2024年8月に学生主導の大規模暴動で彼女を権力の座から追放し、国外逃亡を余儀なくされた後、ハシナさんはインドへ逃亡した。彼女は、国連の報告書によると1,400人が死亡したとされる暴動中に、致命的な弾圧を命令したことを繰り返し否定している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>欠席裁判で死刑を宣告されたハシナ氏は、以前、12月16日にバングラデシュに帰国するという考えを浮上させていた。金曜日、彼女の所属するアワミ連盟は声明で、ハシナ氏が12月28日朝にインドとバングラデシュ国境のベナポール交差点を通って帰国すると発表した。</p><p>彼女の帰国は数週間にわたって議論されており、バングラデシュ全土の緊張が高まっている。先週、ハシナ氏の政治的拠点であるゴパルガンジと隣接するマダリプールで、ハシナ氏が禁止したアワミ連盟の支持者と治安部隊との衝突で、少なくとも９人が死亡、数十人が負傷した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Bangladesh 's ousted former prime minister Sheikh Hasina is expected to return to the country by Monday, her party said. The prospect of her return has galvanized thousands of her supporters, who have been rallying in her hometown, Gopalganj.</p><p>After a student-led mass uprising ousted her from power and forced her to flee the country in August 2024, Hasina fled to India. She has repeatedly denied ordering the deadly crackdown during the uprising, which a UN report says killed 1,400 people.</p><p>Hasina, who was sentenced to death in absentia, previously floated the idea of returning to Bangladesh on December 16 . On Friday, her Awami League said in a statement that Hasina would return home through the Benapole crossing on the India-Bangladesh border on the morning of December 28.</p><p>Her return, which has been mooted for weeks, has heightened tensions across Bangladesh . Last week, at least nine people were killed and several dozen injured in clashes between supporters of Hasina's banned Awami League party and security forces in Gopalganj, her political stronghold, and in neighboring Madaripur.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/bangladesh-braces-for-possible-return-of-ex-pm-sheikh-hasina/a-80295739?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/25 19:56</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、米国の先端コンピューティングチップへの中国のアクセスを制限する法案に署名すると表明</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/25/g-s1-161111/trump-us-china-computing-chips" target="_blank" rel="noopener">Trump says he will sign a bill curbing China's access to advanced U.S. computing chips</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月24日木曜日、フロリダ州パームビーチのマール・ア・ラーゴ邸宅で軍人との通話に参加するドナルド・トランプ大統領。ジャクリーン・マーティン/AP キャプションを隠す</p><p>ワシントン - ドナルド・トランプ大統領は木曜日、強力なコンピューティングチップへの中国のアクセスをさらに制限する包括的な法案に署名する一方、どのチップを販売するかについては法案で認められている大統領の裁量権を行使すると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領は「今夜、クリスマスの少し前に読む」と述べた上で、「署名する」と述べた。</p><p>「しかし、詳細の多くは大統領次第だ」とトランプ大統領は語った。 「私たちはリードチップを守りたいが、販売したい他のチップも世界中に売りたいのです。」</p><p>トランプ大統領は、中国政府からの厳しい抗議を招いた同法案に対する懸念を先に表明した後、フロリダ州のリゾート地マール・ア・ラーゴでこの発言を行った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Donald Trump participates in a call with service members, at the Mar-a-Lago estate in Palm Beach, Fla., Thursday, Dec. 24, 2026. Jacquelyn Martin/AP hide caption</p><p>WASHINGTON — President Donald Trump on Thursday said that he will sign sweeping legislation that would further restrict China's access to powerful computing chips but will also use presidential discretion as allowed by the bill to decide which chips to sell.</p><p>"I'll sign it," Trump said, after noting he would be "reading it tonight ... shortly before Christmas."</p><p>"But a lot of the details are up to the president," Trump said. "We want to guard our lead chips, but other chips we want to sell, we want to sell all over the world."</p><p>Trump made the remarks at his Mar-a-Lago resort in Florida after having earlier shared his misgivings about the legislation, which has drawn stern protests from Beijing.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/25/g-s1-161111/trump-us-china-computing-chips" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/25 19:09</span>
+    </div>
+
+    
+    <p class="title-ja">米国の悪天候で休暇中の旅行が大混乱、数百便が欠航</p>
+    <p class="title-en"><a href="https://www.france24.com/en/americas/20261225-wretched-us-weather-prompts-holiday-travel-chaos" target="_blank" rel="noopener">Hundreds of flights cancelled as wretched US weather sparks holiday travel chaos</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>金曜日、大雨、雪、風によりこれまでに700便以上の航空便の欠航が発生し、強力な冬の嵐により米国の祝日のお祝いが中断される恐れがあった。クリスマス当日、東海岸を中心に約２３万９０００世帯が停電した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A powerful winter storm threatened to disrupt holiday celebrations in the United States after heavy rain, snow and winds caused more than 700 flight cancellations so far on Friday. Some 239,000 households lost power on Christmas Day, mainly on the East Coast.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/americas/20261225-wretched-us-weather-prompts-holiday-travel-chaos" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/25 18:37</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、キューバに対する軍事行動の可能性を排除せず</p>
+    <p class="title-en"><a href="https://www.france24.com/en/trump-refuses-to-rule-out-military-action-against-cuba" target="_blank" rel="noopener">Trump refuses to rule out military action against Cuba</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ大統領がカリブ海の島に対する軍事行動の可能性を排除することを拒否しているため、米国とキューバの間の緊張は高まっている。キューバ政府の打倒が米国の目標なのかとの質問に対し、トランプ大統領は「何が起こるか見てみよう」と答えた。同氏はまた、キューバが米国を脅かす攻撃的兵器を保有することはできないと主張しながら、軍事作戦が必要かどうかを「今後数週間」以内に判断するとNBCに語った。トランプ大統領は、マルコ・ルビオ国務長官がハバナの当局者らと連絡を取っていると付け加えた。エヴァ・ヴァン・ダムには他にもたくさんあります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Tensions between the United States and Cuba are escalating, as President Donald Trump has refused to rule out military action against the Caribbean island. Asked whether toppling the Cuban government was a US goal, Trump replied: “We’ll see what happens.” He also told NBC he would decide within the “next couple of weeks” whether military operations were necessary, while insisting Cuba could not possess offensive weapons capable of threatening the United States. Trump added that Secretary of State Marco Rubio was in contact with officials in Havana. Eva van Dam has more.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/trump-refuses-to-rule-out-military-action-against-cuba" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/25 04:16</span>
+    </div>
+
+    
+    <p class="title-ja">サイバー攻撃警告を受けてカナダで現金需要が急増</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm5yyxqy7nrwo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Demand for cash jumps in Canada after cyber-attack warning</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>オタワ州がサイバー攻撃でオンラインバンキングが中断された場合に備えて国民に「適度な」現金を手元に置いておくよう指示したことを受け、今週一部のカナダ人が資金を引き出すのに苦労したと報告している。</p><p>カナダ中央銀行は現金需要の増加を確認しているが、いくつかの銀行は需要の変動には対処できると顧客に安心させている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ここ数週間、一連のサイバー攻撃や機能停止により、カナダ国民の金融資産の安全性に対する懸念が高まっている。</p><p>カナダのメディアは、一部の人々が銀行から希望どおりの金額を引き出すことができなかったり、手持ちの現金が足りないと言われたと報じた。</p><p>断られた、あるいは小さなメモが足りないと言われたという人もいた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Some Canadians have reported trouble withdrawing funds this week after Ottawa told people to keep a "modest" amount of cash on hand in case a cyber-attack disrupted online banking.</p><p>Canada's central bank has confirmed an increase in cash demand, while several banks are reassuring customers they can manage any demand fluctuations.</p><p>A series of cyber-attacks and outages have raised concerns in recent weeks over the security of Canadians' financial assets.</p><p>Canadian media outlets have reported that some people have been unable to withdraw the exact amounts they want from their banks, or were told there was not enough cash on hand.</p><p>Some said they were turned away or told that there were not enough small notes available.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm5yyxqy7nrwo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/25 22:54</span>
+    </div>
+
+    
+    <p class="title-ja">ンジリ川が堤防を氾濫させ、地滑りを引き起こす</p>
+    <p class="title-en"><a href="https://www.france24.com/en/ndjili-river-overflows-banks-causing-landslides" target="_blank" rel="noopener">Ndjili River overflows banks, causing landslides</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>当局によると、今週コンゴ民主共和国の首都キンシャサで激しい洪水が発生し、少なくとも115人が死亡した。月曜日に降り始めた豪雨は木曜日まで続き、地滑りを引き起こし、すでに不十分だった市内の排水システム、詰まった水路、貧弱なインフラを圧倒した。ジャック・パウナル氏が報告する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least 115 people have been killed by severe flooding in the Democratic Republic of Congo’s capital, Kinshasa, this week, according to authorities. Torrential rain began on Monday and continued into Thursday, triggering landslides and overwhelming the city’s already inadequate drainage systems, clogged waterways and poor infrastructure. Jack Pownall reports.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/ndjili-river-overflows-banks-causing-landslides" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/25 21:20</span>
+    </div>
+
+    
+    <p class="title-ja">「ソマリア難民は強制送還に対して他の救済策を求めることができる」とU氏は言う</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/25/somali-refugees-can-seek-other-relief-options-against-deportation-says-u?traffic_source=rss" target="_blank" rel="noopener">‘Somali refugees can seek other relief options against deportation,’ says U</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>「ソマリア難民は強制送還に対して他の救済策を求めることができる」と米国の弁護士が語る</p><p>米国移民弁護士のアフィア・ユヌス氏はアルジャジーラに対し、連邦判事が1月8日まで政策の実施を差し止めたことを受けて、ソマリア難民は米国からの強制送還を回避するために他の形式の法的救済を求めることができると語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>‘Somali refugees can seek other relief options against deportation,’ says US lawyer</p><p>US immigration lawyer Afia Yunus told Al Jazeera that Somali refugees can still pursue other forms of legal relief to avoid deportation from the US after a federal judge blocked the implementation of the policy until January 8.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/25/somali-refugees-can-seek-other-relief-options-against-deportation-says-u?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/25 20:37</span>
+    </div>
+
+    
+    <p class="title-ja">サンタが戦争で荒廃したコンゴ民主共和国ゴマを訪問</p>
+    <p class="title-en"><a href="https://www.france24.com/en/santa-visits-war-torn-goma-drc" target="_blank" rel="noopener">Santa visits war-torn Goma, DRC</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>一方、紛争で荒廃したコンゴ民主共和国東部では、サンタクロースがプレゼントを配布するために特別に市を訪れ、ゴマの住民はクリスマスの歓声を浴びた。ローラン・バーステッヒャー氏が報告する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Meanwhile, in conflict-ravaged eastern Democratic Republic of the Congo, residents of Goma were treated to some Christmas cheer as Santa Claus made a special visit to the city to distribute gifts. Laurent Berstecher reports.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/santa-visits-war-torn-goma-drc" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-26";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
