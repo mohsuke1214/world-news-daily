@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月27日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/26 23:18</span>
+    </div>
+
+    
+    <p class="title-ja">ロシア、ウクライナ全土でストライキを再開</p>
+    <p class="title-en"><a href="https://www.france24.com/en/russia-restarts-strikes-across-ukraine" target="_blank" rel="noopener">Russia restarts strikes across Ukraine</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシアとウクライナの間のクリスマスの短期間の停戦は終わりを迎え、キエフに対する新たなロシアの攻撃が報告された。ウクライナ当局は、首都への一晩の攻撃で少なくとも1人が死亡、13人が負傷したと発表した。 48時間の停戦により戦闘が一時的に停止するのではないかとの期待が高まり、ヴォロディミル・ゼレンスキー大統領は祝祭期間中も延長するよう求めた。しかし今回の攻撃は、両国が永続的な合意に至るまでの道のりがいかに遠いかを浮き彫りにしている。フランス24特派員エマニュエル・シャズがキエフの最新フォームをレポートする。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The brief Christmas ceasefire between Russia and Ukraine has come to an end, with fresh Russian attacks reported on Kyiv. Ukrainian authorities say at least one person has been killed and 13 wounded in overnight strikes on the capital. The 48-hour truce had raised hopes of a temporary pause in the fighting, with President Volodymyr Zelensky calling for it to be extended throughout the festive period. But the latest attacks highlight how far the two sides remain from reaching a lasting agreement. France 24 correspondent Emmanuelle Chaze reports the latest form Kyiv.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/russia-restarts-strikes-across-ukraine" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/26 22:50</span>
+    </div>
+
+    
+    <p class="title-ja">フィンランド、ミサイルとみられる撃墜から数日後、新たな領空侵犯でロシアを非難</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmq55l7xl5qpo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Finland accuses Russia of new airspace violation, days after shooting down suspected missile</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>フィンランドは、今週初めに撃墜された物体はロシアのミサイルである可能性が高いと発表してからわずか数時間後、ロシア軍機が領空を侵犯したとして非難した。</p><p>フィンランド国防省は、侵攻は南部ポルヴォー市近くのフィンランド湾上空で起きたと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アンティ・ハッカネン国防相は、フィンランドは「領土侵害の疑いを深刻に受け止めており、直ちに調査が開始された」と述べた。</p><p>おそらく、より深刻な事件は12月23日に起こり、現在ロシアのKh-101巡航ミサイルと考えられているものがフィンランド領空に進入した。</p><p>F/A-18 ホーネット戦闘機がスクランブルで追撃し、ハブカムキの開けた田園地帯上空で撃墜した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Finland has accused a Russian military plane of violating its airspace, just hours after announcing that an object shot down earlier in the week was most likely a Russian missile.</p><p>The Finnish Defence Ministry said the incursion happened over the Gulf of Finland, near the southern city of Porvoo.</p><p>Defence minister Antti Hakkanen said Finland took the "suspected territorial violation seriously and an investigation has been initiated immediately".</p><p>Perhaps the more serious incident happened on 23 December, when what is now thought to be a Russian Kh-101 cruise missile entered Finnish airspace.</p><p>F/A-18 Hornet fighters scrambled to follow it, shooting it down over open countryside in HavukkamÃ¤ki.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmq55l7xl5qpo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/26 22:00</span>
+    </div>
+
+    
+    <p class="title-ja">セルビアが重要な大統領選挙に向かう中、何が予想されるでしょうか?</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/26/what-to-expect-as-serbia-heads-to-key-presidential-election?traffic_source=rss" target="_blank" rel="noopener">What to expect as Serbia heads to key presidential election?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>学生支援の連合が議会の過半数を獲得し、有力政党による長年の支配に終止符を打った数カ月後、セルビアは日曜日に重要な大統領選挙の投票に向かう。</p><p>14年間政権を握ったセルビア進歩党（SNS）の崩壊後、この国は大きな政治的転換を迎えており、600万人以上の国民が投票資格を持っている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>Student List 連合は、16 人が死亡した鉄道事故の余波で勃発し、説明責任と政府汚職の終結を求める声を引き起こした、数ヶ月にわたる学生主導の大規模抗議活動から誕生しました。</p><p>9月、アレクサンダル・ブチッチ大統領は2027年半ばの任期満了に先立って辞任し、スナップ投票が強行された。</p><p>セルビアは、12月12日にベオグラード郊外のバリックにある爆発物製造工場で起きた大規模な爆発で今も動揺している。少なくとも20人が死亡、1,700人以上が負傷した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Serbia heads to the polls on Sunday for a crucial presidential election, months after a student-backed coalition swept to a parliamentary majority and ended years of rule by a dominant political party.</p><p>More than six million citizens are eligible to vote as the country undergoes a major political transition after the collapse of the Serbian Progressive Party (SNS), which ruled for 14 years.</p><p>The Student List coalition emerged from months of student-led mass protests which broke out in the aftermath of a railway tragedy that killed 16 people and triggered calls for accountability and an end to government corruption.</p><p>In September, President Aleksandar Vucic resigned ahead of his term’s end in mid 2027, forcing the snap vote.</p><p>Serbia is still reeling from massive blasts on December 12 at an explosives manufacturing plant in Baric, a suburb of Belgrade. At least 20 people died and more than 1,700 were injured.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/26/what-to-expect-as-serbia-heads-to-key-presidential-election?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/26 19:58</span>
+    </div>
+
+    
+    <p class="title-ja">極右権力：ヨーロッパの政党とAfDの比較</p>
+    <p class="title-en"><a href="https://www.dw.com/en/far-right-in-power-how-europe-s-parties-compare-to-afd/a-80272507?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Far right in power: How Europe's parties compare to AfD</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>極右政党「ドイツのための選択肢」（AfD）はドイツ政治の中で依然として孤立している。キリスト教民主同盟とバイエルン州のキリスト教社会同盟（CDU/CSU）の保守ブロック、中道左派の社会民主党（SPD）、環境保護主義者の緑の党、そして若干の遠慮はあるものの新自由主義的な自由民主党（FDP）といった主流政党はいずれも公式にそれらとの協力を拒否している。</p><p>一部の政治家はAfDの禁止を求めている。しかし対照的に、他の多くのヨーロッパ諸国には、同等の当事者に対するそのような「ファイアウォール」はありません。政府に参加した人もいます。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p><p>以下はヨーロッパの極右政党の完全なリストではありません。</p><p>AfD とは異なり、オーストリア自由党 (FPÖ) は数十年の伝統を持つ政党です。 1955 年に元ナチスによって設立されましたが、徐々にその知名度は下がってきました。 FPÖ とその他の当事者の間には「ファイアウォール」はありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The far-right Alternative for Germany (AfD) remains largely isolated in German politics. The mainstream parties — the conservative bloc of the Christian Democratic Union and Bavaria's Christian Social Union (CDU/CSU), the center-left Social Democrats (SPD), the environmentalist Greens and, with some reservations, the neoliberal Free Democrats (FDP) — all officially reject cooperating with them.</p><p>Some politicians are even calling for the AfD to be banned. But by contrast, there are no such "firewalls" against the equivalent parties in many other European countries. Some have even joined governments.</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p><p>Here's a by no means exhaustive list of Europe's far-right parties:</p><p>Unlike the AfD, the Freedom Party of Austria (FPÖ) is a party with decades of tradition behind it. It was founded in 1955 by former Nazis but has gradually toned down its profile. There is no "firewall" between the FPÖ and the other parties.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/far-right-in-power-how-europe-s-parties-compare-to-afd/a-80272507?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/27 00:05</span>
+    </div>
+
+    
+    <p class="title-ja">エルサレム日報：イスラエル将校がクラスにパレスチナ人の子供たちを射殺するよう指示</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/26/jerusalem-daily-israeli-officer-tells-class-to-shoot-palestinian-children?traffic_source=rss" target="_blank" rel="noopener">Jerusalem Daily: Israeli officer tells class to shoot Palestinian children</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エルサレム日報：イスラエルの予備兵が訓練生にパレスチナ人の子供たちを射殺するよう指示</p><p>占領下のヨルダン川西岸全域でパレスチナ人に対する入植者の攻撃が続き、高齢の農夫の殴打や車両への放火などが続く中、イスラエルの予備兵が訓練生らに4歳のパレスチナ人の子供たちを射殺する覚悟が必要だと語る場面が撮影されている。アルジャジーラのナダ・カドゥーラが報じた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Jerusalem Daily: Israeli reservist tells trainees to shoot Palestinian children</p><p>An Israeli reservist is filmed telling trainees they must be willing to shoot Palestinian children as young as four, as settler attacks against Palestinians continue across the occupied West Bank, including the beating of an elderly farmer and the torching of vehicles. Al Jazeera’s Nada Qaddourah reports.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/26/jerusalem-daily-israeli-officer-tells-class-to-shoot-palestinian-children?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/26 22:13</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルのガザ攻撃でパレスチナ人少なくとも4人死亡、少女が負傷</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/26/israeli-attacks-on-gaza-kill-at-least-four-palestinians-wound-girl?traffic_source=rss" target="_blank" rel="noopener">Israeli attacks on Gaza kill at least four Palestinians, wound girl</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>昨年ハマスと合意した「停戦」に対するイスラエルの違反が毎日続いており、保健当局はイスラエルの攻撃により少なくとも4人のパレスチナ人が死亡したと発表した。</p><p>医療関係者によると、土曜日、ガザ北部ベイトラヒヤ西側でイスラエルによる攻撃があり、パレスチナ人２人が死亡した。この地域ではパレスチナ人の少女もイスラエル軍の銃撃により負傷したと報告された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>これとは別に、ガザ市のアル・シファ医療複合施設は、市西側のシャティ難民キャンプに対するイスラエルの無人機攻撃でパレスチナ人２人が死亡したと報告した。</p><p>地元情報筋はまた、ガザ南部のカーンユニスの南北にあるジャバリア難民キャンプなど、包囲地域の数カ所で住宅地や避難民パレスチナ人を保護するテントを狙ったイスラエル軍の激しい銃撃があったと報告した。</p><p>昨年10月に「停戦」が合意されて以来、イスラエルの攻撃により少なくとも1,833人が死亡、6,637人が負傷した。保健省の統計によれば、3年以上前にパレスチナ人に対する虐殺戦争が始まって以来、イスラエル軍によって殺害された人の数は7万4,982人となり、さらに17万6,786人が負傷した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Israeli attacks have killed at least four Palestinians, health officials say, as Israel’s violations of a “ceasefire” agreed with Hamas last year continue on a daily basis.</p><p>Two Palestinians were killed in an Israeli attack west of Beit Lahiya in northern Gaza on Saturday, medical sources said. A Palestinian girl was also reported wounded by Israeli gunfire in the area.</p><p>Separately, the al-Shifa Medical Complex in Gaza City reported that two Palestinians were killed in an Israeli drone strike on the Shati refugee camp west of the city.</p><p>Local sources also reported heavy Israeli gunfire targeting residential areas and tents sheltering displaced Palestinians in several parts of the besieged territory, including the Jabalia refugee camp in the north and south of Khan Younis in southern Gaza.</p><p>Israeli attacks have killed at least 1,833 people and wounded 6,637 others since the “ceasefire” was agreed in October last year. The Health Ministry’s figures bring the number of people killed by Israel’s forces since the start of its genocidal war against Palestinians more than three years ago to 74,982, with another 176,786 wounded.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/26/israeli-attacks-on-gaza-kill-at-least-four-palestinians-wound-girl?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/26 21:38</span>
+    </div>
+
+    
+    <p class="title-ja">ユネスコ、エルサレムの象徴的なゴマパン「カアク・アル・クドゥス」を世界遺産リストに追加</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/26/nx-s1-6078171/unesco-adds-jerusalems-iconic-sesame-bread-kaak-al-quds-to-world-heritage-list" target="_blank" rel="noopener">UNESCO adds Jerusalem's iconic sesame bread, ka'ak al-Quds, to world heritage list</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ユネスコは、エルサレムの象徴的なゴマパン「カアク・アル・クッズ」を世界遺産の一部として認定した。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>UNESCO has recognized an iconic Jerusalem sesame bread, Ka'ak al-Quds, as a part of world heritage.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/26/nx-s1-6078171/unesco-adds-jerusalems-iconic-sesame-bread-kaak-al-quds-to-world-heritage-list" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/26 16:40</span>
+    </div>
+
+    
+    <p class="title-ja">イラン：抗議活動から1年、正義のない被害者たち</p>
+    <p class="title-en"><a href="https://www.dw.com/en/iran-victims-without-justice-one-year-after-protests/a-80295560?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Iran: Victims without justice one year after protests</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>多くのイランの家族にとって、2025年末と2026年の初めが、自分たちの人生を「以前」と「後」に分ける境界線となった。</p><p>イランでは、この時期は抗議活動の時期でした。反政府集会は2025年12月28日にテヘランの商店主の抗議活動から始まり、大学生もすぐに運動に参加した。米国とイスラエルがイランに対する空爆を開始する2か月も経たないうちに、経済的苦境や社会的不平等を理由に人々が街頭に繰り出すなど、政権は大きな国内脅威に直面していた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>2026 年 1 月、つまりイランの公式暦では 1404 年 1 月までに、行進は全国的な暴動に発展しました。</p><p>政権の対応は残忍だった。米国に本拠を置く独立系イラン人権監視機関人権活動家通信社（HRANA）の報告書「クリムゾン・ウィンター」によると、最初の50日間で少なくとも7,007人が殺害された。</p><p>この中には、抗議活動参加者6,488人、子供236人、抗議活動をしていない民間人76人、軍と政府の治安部隊207人が含まれている。同グループはまた、負傷した民間人25,846名と逮捕者53,777名（未成年者と学生555名を含む）を記録した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>For many Iranian families, the end of 2025 and the beginning of 2026 marked the line that separates their lives into "before" and "after."</p><p>In Iran, this was a time of protest . The anti-government rallies started with a shopkeeper protest in Tehran on December 28, 2025, and university students quickly joined the movement. Less than two months before the US and Israel launched airstrikes against Iran, the regime was facing a major internal threat, with people taking to the streets over economic hardship and social inequality .</p><p>By January 2026, or Dey 1404 by the official Iranian calendar, the marches grew into nationwide unrest .</p><p>The regime's response was brutal . According to The Crimson Winter, a report by independent US-based Iranian rights monitor Human Rights Activists News Agency (HRANA), at least 7,007 people were killed in the first 50 days.</p><p>This included 6,488 protesters, 236 children, 76 non-protesting civilians, and 207 military and government security forces. The group also documented 25,846 injured civilians and 53,777 arrests (including 555 minors and students).</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/iran-victims-without-justice-one-year-after-protests/a-80295560?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/27 00:13</span>
+    </div>
+
+    
+    <p class="title-ja">バングラデシュで車放火、追放されたハシナ首相の復帰が期待される</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/26/cars-torched-in-bangladesh-as-ousted-pm-hasina-expected-to-return?traffic_source=rss" target="_blank" rel="noopener">Cars torched in Bangladesh as ousted PM Hasina expected to return</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>バングラデシュで車放火、追放されたハシナ首相の復帰が期待される</p><p>バングラデシュの失脚したシェイク・ハシナ首相の支持者らは、同首相が率いる政党「アワミ連盟」が政治的影響力の復活を目指す中、インドからの帰国に先立って結集した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Cars torched in Bangladesh as ousted PM Hasina expected to return</p><p>Supporters of Bangladesh’s ousted prime minister Sheikh Hasina have rallied ahead of her anticipated return from India, as her Awami League party seeks to revive its political influence.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/26/cars-torched-in-bangladesh-as-ousted-pm-hasina-expected-to-return?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/26 23:30</span>
+    </div>
+
+    
+    <p class="title-ja">金正恩氏、北朝鮮観光促進を目的に新たなスキー場をオープン</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/26/kim-jong-un-opens-new-ski-resort-aimed-at-boosting-north-korea-tourism?traffic_source=rss" target="_blank" rel="noopener">Kim Jong Un opens new ski resort aimed at boosting North Korea tourism</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>金正恩氏、北朝鮮観光促進を目的に新たなスキー場をオープン</p><p>北朝鮮の金正恩氏は中国国境近くに新しいスキーリゾートを公開し、オープニングイベントでは娘を連れてゲレンデに出かけた。この会場は、観光と経済発展を促進する平壌の取り組みの一環である。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Kim Jong Un opens new ski resort aimed at boosting North Korea tourism</p><p>North Korea’s Kim Jong Un unveiled a new ski resort near the Chinese border, with his daughter taking to the slopes during the opening event. The venue is part of Pyongyang’s efforts to drive tourism and economic development.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/26/kim-jong-un-opens-new-ski-resort-aimed-at-boosting-north-korea-tourism?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/26 16:05</span>
+    </div>
+
+    
+    <p class="title-ja">アルジャジーラネットワーク、パキスタンでの運営を禁止</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cqz00rxr929lo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Al Jazeera network banned from operating in Pakistan</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アルジャジーラは、今月初めの武装勢力による攻撃報道を巡り、同局の運営を禁止するパキスタンの決定を非難した。</p><p>同放送局は決定の撤回を要求し、これを「報道の自由とジャーナリズムの独立を損なう深刻なエスカレーション」であると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>パキスタン当局は、カタールの報道機関が規制要件を満たしていないと述べた。</p><p>パキスタン情報省もまた、今月採掘プロジェクトに対する致命的な攻撃に関するアルジャジーラの報道を「非常に非難され、容認できない」と批判した。</p><p>首都支局の閉鎖に伴い、アルジャジーラのジャーナリストは即時活動を停止された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Al Jazeera has condemned Pakistan's decision to ban the network's operations over its coverage of a militant attack earlier this month.</p><p>The broadcaster called for a reversal of the decision and described it as a "serious escalation that undermines press freedom and the independence of journalism".</p><p>Authorities in Pakistan said the Qatari media outlet had not met regulatory requirements.</p><p>Pakistan's information ministry also criticised Al Jazeera's coverage of a deadly attack on a mining project this month as "highly condemnable and unacceptable".</p><p>With the closure of its bureau in the capital, Al Jazeera's journalists have been stopped from working with immediate effect.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cqz00rxr929lo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/26 14:10</span>
+    </div>
+
+    
+    <p class="title-ja">日本の防衛大臣、兵士の死に関する失敗を認める</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cwy88y54lv9jo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Japan's defence minister admits failures over soldier's death</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>日本の小泉進次郎防衛大臣は、「非公開訓練」中の兵士の死亡について政府高官らと適切に連絡しなかったなどの失敗を認めた。</p><p>９月に中部・松本市の山中で警察官が撲殺された疑いで５人が逮捕された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>金曜日の小泉首相のコメントは、死亡に関する初期調査で、今月初めにメディアで表面化するまで同大臣がこの事件について当局者らに一切接触しなかったことが判明した後に発表された。</p><p>水曜日、日本の高市早苗首相は、大臣が事件について報告するのに2か月以上かかったと批判した。</p><p>警察は先週、9月19日から22日までの4日間、男性隊員を鞭や竹刀で殴り、スタンガンで電気ショックを与えた疑いで、35歳の元自衛隊員と現役隊員4人を逮捕した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Japanese Defence Minister Shinjiro Koizumi has acknowledged failures including that he did not properly communicate with top officials about the death of a soldier during a "private training session".</p><p>Five people have been arrested since the officer was allegedly beaten to death in the mountains of Matsumoto city in central Japan in September.</p><p>Koizumi's comments on Friday came after an initial investigation into the death found the minister never approached officials about the case until it surfaced in the media earlier this month.</p><p>On Wednesday, Japanese Prime Minister Sanae Takaichi criticised the minister for taking more than two months to inform her about the incident.</p><p>Last week, police arrested a 35-year-old former Self-Defence Force member and four active-duty personnel on suspicion of beating the male soldier with whips and bamboo swords and shocking him with a stun gun over a four-day period from 19 to 22 September.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cwy88y54lv9jo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/26 23:17</span>
+    </div>
+
+    
+    <p class="title-ja">南米はエルニーニョ現象に悩まされている</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261226-south-america-is-grappling-with-el-ni%C3%B1o-weather-phenomenon" target="_blank" rel="noopener">South America is grappling with El Niño weather phenomenon</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エクアドル当局は、エルニーニョ現象に関連した豪雨による土砂崩れで少なくとも１７人が死亡したと発表した。この災害は、隣国ペルーで土砂崩れが発生し70人以上の命が奪われ、首都アスンシオンではパラグアイ川の水位が記録的な水位に達した中で発生した。しかし、エルニーニョとは正確には何で、どのようにしてこのような異常気象を引き起こすのでしょうか?ジャック・パウナル氏が説明する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ecuadorian officials say at least 17 people have been killed in landslides triggered by torrential rain linked to the El Niño weather phenomenon. The disaster comes as a mudslide in neighbouring Peru has claimed more than 70 lives, while the Paraguay River has reached record levels in the capital, Asunción. But what exactly is El Niño, and how does it trigger such extreme weather events? Jack Pownall explains.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261226-south-america-is-grappling-with-el-ni%C3%B1o-weather-phenomenon" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/26 21:17</span>
+    </div>
+
+    
+    <p class="title-ja">米国がキューバを脅迫する中、どのようなシナリオが考えられるでしょうか?</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/26/as-the-us-threatens-cuba-what-are-the-possible-scenarios?traffic_source=rss" target="_blank" rel="noopener">As the US threatens Cuba, what are the possible scenarios?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国が共産党政権打倒の選択肢を検討しているとのメディア報道が相次ぐ中、キューバは米国による差し迫った軍事行動の可能性について神経をとがらせている。</p><p>米国当局者はまだ計画を確認していないが、ドナルド・トランプ大統領は今年、キューバに対する長期にわたる圧力キャンペーンを強化しており、最も近いところではフロリダ州キーウェストから145キロ（90マイル）の距離にあるこの島が米国の国家安全保障にとって「並外れた脅威」をもたらしていると主張している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アナリストらは、カリブ海の島に向けた米海軍軍艦の移動を含む米軍の増強は、軍事攻撃が計画されていることを示唆していると述べた。</p><p>独立系ラテンアメリカ政治アナリストのロドリゴ・アクーニャ氏はアルジャジーラに対し、その可能性は「非常に現実的」であると語った。</p><p>「米軍はここ数カ月間、キューバの海岸線近くで航空機や無人機を使ったスパイ活動を行っており、数百人の米海兵隊員がグアンタナモ湾に派遣されている」と同氏はキューバ本土の米軍基地に言及した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Cuba has been on edge about the possibility of impending military action by the United States amid a flurry of media reports pointing to Washington weighing options to topple its Communist Party government.</p><p>While US officials have yet to confirm their plans, President Donald Trump this year has been ramping up a long-running pressure campaign on Cuba, claiming the island – which at its closest point is 145km (90miles) from Key West, Florida – poses an “extraordinary threat” to US national security.</p><p>Analysts said a US military build-up, which includes the movement of a US naval warship towards the Caribbean island, suggests a military strike is in the cards.</p><p>Rodrigo Acuna, an independent Latin America political analyst, told Al Jazeera the possibility was “very real”.</p><p>“The US military has been conducting espionage flights with aircraft and drones near Cuba’s coastline for months now, and hundreds of US Marines are being sent to Guantanamo Bay ,” he said, referring to the US military base on Cuban soil.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/26/as-the-us-threatens-cuba-what-are-the-possible-scenarios?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/26 21:10</span>
+    </div>
+
+    
+    <p class="title-ja">ブラジルで老人ホーム火災、少なくとも高齢者14人死亡</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmy5530nvexxo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">At least 14 elderly people killed in retirement home fire in Brazil</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ブラジル南部の老人ホームで火災があり、地元当局者らによると、少なくとも１４人が死亡、８人が負傷した。</p><p>他の数人はサンタカタリーナ州ポルトベロの町にあるリオ・ド・カンポ施設から救出された。映像には、複合施設の大部分が炎上し、近くの建物の屋根の上まで煙が立ち上る様子が映っている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>サンタカタリーナ州消防署は、金曜夜に始まった火災は行方不明者の捜索が続いており「現在は鎮火している」と発表した。</p><p>火災の原因はすぐには明らかになっていない。この地域のジョルジーノ・メロ知事は、消防署と警察が現場で原因の究明に努めていると述べた。</p><p>同氏は、警察の科学捜査チームによってまだ身元が特定されていない犠牲者の家族に「心からのお悔やみ」を表明した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least 14 people have been killed and eight others injured in a fire at a retirement home in southern Brazil, local officials have said.</p><p>Several others were rescued from the LÃ­rio do Campo facility in the town of Porto Belo, in Santa Catarina state. Footage shows a large portion of the complex ablaze with smoke billowing high above the roofs of nearby buildings.</p><p>The Santa Catarina fire department said the blaze that began on Friday evening was "now under control", as a search continued for people who might be missing.</p><p>It was not immediately clear what caused the fire. Jorgino Mello, the region's governor, said the fire department and police were working at the scene to determine the cause.</p><p>He expressed his "heartfelt condolences" to the families of the victims, who have yet to be identified by police forensics teams.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmy5530nvexxo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/25 19:56</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、米国の先端コンピューティングチップへの中国のアクセスを制限する法案に署名すると表明</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/25/g-s1-161111/trump-us-china-computing-chips" target="_blank" rel="noopener">Trump says he will sign a bill curbing China's access to advanced U.S. computing chips</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月24日木曜日、フロリダ州パームビーチのマール・ア・ラーゴ邸宅で軍人との通話に参加するドナルド・トランプ大統領。ジャクリーン・マーティン/AP キャプションを隠す</p><p>ワシントン - ドナルド・トランプ大統領は木曜日、強力なコンピューティングチップへの中国のアクセスをさらに制限する包括的な法案に署名する一方、どのチップを販売するかについては法案で認められている大統領の裁量権を行使すると述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領は「今夜、クリスマスの少し前に読む」と述べた上で、「署名する」と述べた。</p><p>「しかし、詳細の多くは大統領次第だ」とトランプ大統領は語った。 「私たちはリードチップを守りたいが、販売したい他のチップも世界中に売りたいのです。」</p><p>トランプ大統領は、中国政府からの厳しい抗議を招いた同法案に対する懸念を以前に表明した後、フロリダ州のリゾート地マール・ア・ラーゴでこの発言を行った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Donald Trump participates in a call with service members, at the Mar-a-Lago estate in Palm Beach, Fla., Thursday, Dec. 24, 2026. Jacquelyn Martin/AP hide caption</p><p>WASHINGTON — President Donald Trump on Thursday said that he will sign sweeping legislation that would further restrict China's access to powerful computing chips but will also use presidential discretion as allowed by the bill to decide which chips to sell.</p><p>"I'll sign it," Trump said, after noting he would be "reading it tonight ... shortly before Christmas."</p><p>"But a lot of the details are up to the president," Trump said. "We want to guard our lead chips, but other chips we want to sell, we want to sell all over the world."</p><p>Trump made the remarks at his Mar-a-Lago resort in Florida after having earlier shared his misgivings about the legislation, which has drawn stern protests from Beijing.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/25/g-s1-161111/trump-us-china-computing-chips" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/27 00:19</span>
+    </div>
+
+    
+    <p class="title-ja">ボコ・ハラム、ニジェール国境付近でチャド兵士56人を殺害、軍発表</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm700e9dg8xwo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Boko Haram kills 56 Chad soldiers near Niger border, army says</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>同国軍によると、ボコ・ハラムによるチャド湖地域での最近の国境を越えた攻撃で、チャド軍兵士56人が死亡、145人が負傷した。</p><p>チャド軍報道官チャナン・イッサカ・アチェイカ将軍は、上級指導者4人を含むボコ・ハラムメンバー200人以上が殺害され、さらに79人が負傷したと付け加えた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>チャド湖地域は、ナイジェリア、チャド、ニジェール、カメルーンと国境を接する西アフリカの何百万人もの人々の水源であり、チャド湖地域では、チャド人兵士がナイジェリアを拠点とするグループの標的となることが多い。木曜日の衝突はニジェール国境近くで起きた。</p><p>チャドがかつて植民地だったフランスは今回の攻撃を非難し、国民との団結を誓った。</p><p>「私たちは名誉の分野で倒れた56人の殉教者と145人が負傷し、そのうち3人が重傷を負った」とアチェイカ氏は述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Boko Haram has killed 56 Chadian soldiers and injured 145 others in the militant group's latest cross-border attacks in the Lake Chad area, according to the country's army.</p><p>More than 200 Boko Haram members were killed, including four senior leaders, Chad's military spokesman Gen Chanane Issakha Acheikha said, adding that a further 79 had been injured.</p><p>Chadian soldiers are frequently targeted by the Nigeria-based group in the Lake Chad region, a water source for millions in West Africa that borders Nigeria, Chad, Niger and Cameroon. Thursday's clash took place near Niger's border.</p><p>France, of which Chad was once a colony, has condemned the attack and pledged solidarity with its people.</p><p>"We mourn 56 martyrs who fell in the field of honour and 145 wounded, three of them seriously," Acheikha said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm700e9dg8xwo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/27 00:04</span>
+    </div>
+
+    
+    <p class="title-ja">南スーダン難民がケニアで「今年の詩人」に選ばれる</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/26/south-sudanese-refugee-honoured-as-poet-of-the-year-in-kenya?traffic_source=rss" target="_blank" rel="noopener">South Sudanese refugee honoured as ‘Poet of the Year’ in Kenya</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>南スーダン難民がケニアで「今年の詩人」に選ばれる</p><p>世界最大級の難民キャンプに暮らす南スーダンの詩人が、ケニアの演劇アカデミーから「今年の詩人」に選ばれた。レイリー・パジャルは、夢を達成するために大きな障害に直面している難民を詩を使って擁護しています。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>South Sudanese refugee honoured as ‘Poet of the Year’ in Kenya</p><p>A South Sudanese poet living in one of the world’s largest refugee camps has been recognised as ‘Poet of the Year’ by a theatre academy in Kenya. Leyley Pathjal uses poetry to advocate for refugees who face immense obstacles in achieving their dreams.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/26/south-sudanese-refugee-honoured-as-poet-of-the-year-in-kenya?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-27";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
