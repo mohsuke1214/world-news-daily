@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月28日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">3</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">3</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/28 01:09</span>
+    </div>
+
+    
+    <p class="title-ja">歴史あるパリBHVデパートが170年の歴史に幕を閉じる</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c60rrq5gnxpro?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Historic Paris BHV department store closes after 170 years</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パリで最も有名なデパートのひとつであるBHVマレは、170年間の営業を経て日曜日に閉店する。</p><p>高級ペンから実用的なキッチン用品まで、幅広い商品を販売することで知られる旗艦店は、シェズネー・ロックンクールの郊外支店と同様に、現地時間の19時（グリニッジ標準時18時）に閉店する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同社は11月に再建手続きに入ったが、必要な条件を満たす株式公開買い付けはなかった。</p><p>Franceinfo によると、70 歳のファリドさんは子供の頃から BHV の顧客だという。</p><p>同氏はメディアに対し、「人々はよくこう言っていた。『ああ、BHVに行かなくては！そこには無数のものが揃っているから、必ず何かを手に入れることができるだろう。』」と語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>One of the most famous department stores in Paris, the BHV Marais, is closing its doors permanently on Sunday after 170 years in business.</p><p>The flagship store - known for selling a vast range of goods, from luxury pens to practical kitchen utensils - will close at 19:00 local time (18:00 GMT), as will its suburban branch in Le Chesnay-Rocquencourt.</p><p>The company was placed under restructuring proceedings in November, and no takeover bids met the necessary conditions.</p><p>Farid, 70, has been a BHV customer since childhood, according to Franceinfo.</p><p>He told the media outlet: "People used to say to each other: 'Ah, we have to go to BHV! You're always going to get something because there are a thousand and one things there.'"</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c60rrq5gnxpro?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/28 00:41</span>
+    </div>
+
+    
+    <p class="title-ja">🔴 カメルーン：フランス人ラッパーのコンサート前のスタジアム衝突で少なくとも21人死亡</p>
+    <p class="title-en"><a href="https://www.france24.com/en/africa/20261227-at-least-nine-people-killed-in-stadium-crush-before-french-rapper-s-cameroon-concert" target="_blank" rel="noopener">🔴 Cameroon: At least 21 killed in stadium crush before French rapper's concert</a></p>
+    
+
+    
+
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/africa/20261227-at-least-nine-people-killed-in-stadium-crush-before-french-rapper-s-cameroon-concert" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/27 18:46</span>
+    </div>
+
+    
+    <p class="title-ja">セルビア、工場爆発の影で大統領に投票</p>
+    <p class="title-en"><a href="https://www.dw.com/en/serbia-votes-for-president-in-shadow-of-factory-blasts/a-80299723?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Serbia votes for president in shadow of factory blasts</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>セルビア大統領選挙は日曜日に投票が開始されたが、米国諜報機関がロシアと関係があると報じられている軍需工場での致命的な爆発の影響で影が薄くなった。</p><p>バルカン半島諸国は、10月の議会選挙でアレクサンダル・ブチッチ元大統領の政党を打倒した大規模な学生運動に揺れており、現在は国家元首の座の確保を目指している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p><p>3人の候補者が、任期5年の儀式的な役割をめぐって、ここ25年ほどで最小の規模である。</p><p>学生抗議運動の中心人物であるラドミール・サイチッチ氏は、その最有力候補として広く知られている。 65歳の政治新人は、政治ベテランのイビツァ・ダチッチ氏、退任する内務大臣兼社会党党首、そして実業家のボゴルジュブ・カリッチ氏と対戦する。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Polls opened Sunday in Serbia's presidential election, overshadowed by deadly blasts at a munitions factory that US intelligence has reportedly linked to Russia .</p><p>The Balkan nation has been rocked by a mass student movement that toppled former President Aleksandar Vucic's party in October's parliamentary election and is now seeking to secure the head of state position.</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p><p>Three candidates, the smallest field in nearly 25 years, are vying for the largely ceremonial role, which holds a five-year term.</p><p>Radomir Saicic, a key figure in the student protest movement , is widely seen as the frontrunner. The 65-year-old political newcomer faces political veteran Ivica Dacic, the outgoing interior minister and Socialist Party leader, and businessman Bogoljub Karic.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/serbia-votes-for-president-in-shadow-of-factory-blasts/a-80299723?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/26 18:09</span>
+    </div>
+
+    
+    <p class="title-ja">クリスマス休戦終了後、ロシアがキエフをミサイル攻撃</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/26/g-s1-161161/russia-hits-kyiv-with-missiles-after-christmas-truce-ends" target="_blank" rel="noopener">Russia hits Kyiv with missiles after Christmas truce ends</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月23日水曜日、ウクライナのキエフへのロシアのミサイル攻撃で破壊された家の瓦礫の中から回収された所持品を運ぶ女性。エフゲニー・マロレトカ/AP キャプションを隠す</p><p>ウクライナ当局は土曜早朝、クリスマス停戦終了直後にロシアがウクライナの首都をミサイルで攻撃し、１人が死亡、十数人が負傷、市内の大部分で水道が停止したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>48時間の停戦は、休暇期間中に米国の支持を得て計画された3回のうちの最初のもので、金曜日の2101GMTに正式に終了した。ヴィタリ・クリチコ市長は1時間後にキエフへの攻撃を報告した。</p><p>クリチコ氏によると、攻撃によりドニエプル川の左岸と右岸の一部の地域では水道が遮断されたという。</p><p>ウクライナの救急サービスは、１３人が負傷して入院したと発表した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A woman carries belongings recovered from the rubble of a house destroyed in a Russian missile strike on Kyiv, Ukraine, Wednesday, Dec. 23, 2026. Evgeniy Maloletka/AP hide caption</p><p>Russia struck the Ukrainian capital with missiles soon after a Christmas ceasefire ended, killing one person, wounding over a dozen and taking out the water supply in large parts of the city, Ukrainian authorities said early on Saturday.</p><p>The 48-hour truce, the first of three planned with U.S. backing over the holidays, officially ended at 2101 GMT on Friday. Mayor Vitali Klitschko reported the attack on Kyiv an hour later.</p><p>The strikes had cut off the water supply on the left bank of the Dnieper River and in some parts of the right bank, Klitschko said.</p><p>Ukraine's emergency services said 13 people were hospitalized with injuries.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/26/g-s1-161161/russia-hits-kyiv-with-missiles-after-christmas-truce-ends" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/28 01:28</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル空爆で死亡したヒズボラ司令官の葬儀が行われる</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw5yy4l24873o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Funeral taking place for Hezbollah commander killed in Israeli strike</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエル軍はベイルート南部への空爆でヒズボラ軍最高司令官を暗殺した。</p><p>イスラエル国防軍（IDF）はソーシャルメディアへの投稿で、「差し迫った脅威を除去するため」、イランの支援を受けるイスラム教シーア派組織の参謀長ビラル・アブ・イッサ氏をレバノン山地域の隠れ家で襲撃したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ヒズボラは、「イスラエルの裏切り攻撃を受​​けて」「聖戦士上級司令官」アブ・イッサが死亡したことを確認した。日曜日、大勢の支持者がレバノンの首都を通って彼の葬儀の行列に参加した。</p><p>この攻撃は、今月ベンヤミン・ネタニヤフ首相に代わってガディ・アイゼンコット氏が首相に就任して以来、イスラエルによるレバノン武装勢力に対する最も大規模な攻撃となる。</p><p>レバノンのジョセフ・アウン大統領は、アブ・イッサ氏を殺害した攻撃を「容認できない」と非難し、米国が仲介した停戦協定に対する「イスラエルによる一連の違反をさらに増大させる」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Israeli military has assassinated Hezbollah's top military commander in an air strike to the south of Beirut.</p><p>The Israel Defense Forces (IDF) said in a social media post that it hit Bilal Abu Issa, chief-of-staff for the Iran-backed Shia Islamist group, "at a hideout in the Mount Lebanon area in order to remove an immediate threat".</p><p>Hezbollah confirmed the death of its "senior Jihadi commander" Abu Issa "following a treacherous Israeli attack". Crowds of supporters joined his funeral procession through the Lebanese capital on Sunday.</p><p>The strike marks Israel's most significant attack on the Lebanese armed group since Gadi Eisenkot replaced Benjamin Netanyahu as prime minister this month.</p><p>Lebanese President Joseph Aoun condemned the strike that killed Abu Issa as "unacceptable", saying it "adds to the series of violations by Israel" of a US-brokered ceasefire deal.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw5yy4l24873o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/28 00:06</span>
+    </div>
+
+    
+    <p class="title-ja">ホルムズを巻き込むイラン戦争で船員死亡、原油流出拡大</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/27/sailors-killed-and-oil-spills-mount-as-iran-war-engulfs-hormuz?traffic_source=rss" target="_blank" rel="noopener">Sailors killed and oil spills mount as Iran war engulfs Hormuz</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ホルムズを巻き込むイラン戦争で船員死亡、原油流出拡大</p><p>米国とイスラエルの対イラン戦争が始まって以来、少なくとも27人の船員が死亡した。オマーンの海岸線に沿って、当局は油流出と損傷した船舶からの汚染を追跡している。アルジャジーラのマリク・トレイナ記者はホルムズ海峡で船舶が攻撃にさらされている様子をボートから報じている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Sailors killed and oil spills mount as Iran war engulfs Hormuz</p><p>At least 27 seafarers have been killed since the US-Israeli war on Iran began. Along Oman’s coastline, authorities are tracking oil spills and pollution from damaged ships. Al Jazeera’s Malik Traina reports from a boat in the Strait of Hormuz as vessels come under attack.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/27/sailors-killed-and-oil-spills-mount-as-iran-war-engulfs-hormuz?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/27 23:56</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル、レバノン大規模攻撃でヒズボラ軍司令官を殺害</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/27/g-s1-161208/israel-kills-hezbollah-military-chief-in-major-attack-in-lebanon" target="_blank" rel="noopener">Israel kills Hezbollah military chief in major attack in Lebanon</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月26日土曜日、レバノン、ベイルート南東のドヘト・アル・ホスで、ヒズボラ軍部幹部を標的にしたとイスラエル軍が発表したイスラエルの攻撃で被害を受けたアパートを視察する救助隊員ら。フセイン・マーラ/AP キャプションを隠す</p><p>ベイルート—イスラエル軍は土曜日、ベイルート近郊のレバノン山地地域でヒズボラ軍事部門の幹部を攻撃したが、これはここ数カ月でレバノンの首都に最も接近したイスラエルによる攻撃であると発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ソーシャルメディア上で拡散した映像には、ベイルート南東のドヘット・アル・ホス地区にあるアパートの建物から煙が立ち上る様子が映っていた。レバノン国営通信社は、アパートの建物が襲撃されたと伝えた。死傷者の数に関する即時情報はなかった。</p><p>イスラエル軍は攻撃の標的をヒズボラの参謀長ビラル・アブ・イッサと特定した。ヒズボラは日曜日早朝、イスラエル軍の攻撃によりアブ・イッサが死亡し、葬儀が行われることを確認した。</p><p>現場では、標的となった建物と同じ集合住宅の別のブロックに住んでいるモハマド・ショコールさんは、自宅で水タバコを吸っていたところ、ストライキの音を聞いたと語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Rescue workers inspect an apartment building damaged in an Israeli strike that the Israeli military said targeted a senior member of Hezbollah's military wing in Dohet al-Hoss, southeast of Beirut, Lebanon, Saturday, Dec. 26, 2026. Hussein Malla/AP hide caption</p><p>BEIRUT — The Israeli military said it struck a senior member of Hezbollah 's military wing in the Mount Lebanon area near Beirut on Saturday, the closest Israeli attack to the Lebanese capital in several months.</p><p>Footage circulating on social media showed smoke billowing from an apartment building in the area of Dohet al-Hoss, southeast of Beirut. Lebanon's state-run National News Agency said an apartment building was struck. There was no immediate information on the number of casualties.</p><p>The Israeli military identified the target of the strike as Bilal Abu Issa, whom it described as Hezbollah's chief of staff. Hezbollah confirmed early Sunday that an Israeli strike killed Abu Issa and that a funeral would be held.</p><p>At the scene, Mohammad Shokor, who lives in another block in the same apartment complex as the targeted building, said he was smoking a hookah at home when he heard the strike.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/27/g-s1-161208/israel-kills-hezbollah-military-chief-in-major-attack-in-lebanon" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/26 16:40</span>
+    </div>
+
+    
+    <p class="title-ja">イラン：抗議活動から1年、正義のない被害者たち</p>
+    <p class="title-en"><a href="https://www.dw.com/en/iran-victims-without-justice-one-year-after-protests/a-80295560?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Iran: Victims without justice one year after protests</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>多くのイランの家族にとって、2025年末と2026年の初めが、自分たちの人生を「以前」と「後」に分ける境界線となった。</p><p>イランでは、この時期は抗議活動の時期でした。反政府集会は2025年12月28日にテヘランの商店主の抗議活動から始まり、大学生もすぐに運動に参加した。米国とイスラエルがイランに対する空爆を開始する2か月も経たないうちに、経済的苦境や社会的不平等を理由に人々が街頭に繰り出すなど、政権は大きな国内脅威に直面していた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>2026 年 1 月、つまりイランの公式暦では 1404 年 1 月までに、行進は全国的な暴動に発展しました。</p><p>政権の対応は残忍だった。米国に本拠を置く独立系イラン人権監視機関人権活動家通信社（HRANA）の報告書「クリムゾン・ウィンター」によると、最初の50日間で少なくとも7,007人が殺害された。</p><p>この中には、抗議活動参加者6,488人、子供236人、抗議活動をしていない民間人76人、軍と政府の治安部隊207人が含まれている。同グループはまた、負傷した民間人25,846名と逮捕者53,777名（未成年者と学生555名を含む）を記録した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>For many Iranian families, the end of 2025 and the beginning of 2026 marked the line that separates their lives into "before" and "after."</p><p>In Iran, this was a time of protest . The anti-government rallies started with a shopkeeper protest in Tehran on December 28, 2025, and university students quickly joined the movement. Less than two months before the US and Israel launched airstrikes against Iran, the regime was facing a major internal threat, with people taking to the streets over economic hardship and social inequality .</p><p>By January 2026, or Dey 1404 by the official Iranian calendar, the marches grew into nationwide unrest .</p><p>The regime's response was brutal . According to The Crimson Winter, a report by independent US-based Iranian rights monitor Human Rights Activists News Agency (HRANA), at least 7,007 people were killed in the first 50 days.</p><p>This included 6,488 protesters, 236 children, 76 non-protesting civilians, and 207 military and government security forces. The group also documented 25,846 injured civilians and 53,777 arrests (including 555 minors and students).</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/iran-victims-without-justice-one-year-after-protests/a-80295560?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/28 00:59</span>
+    </div>
+
+    
+    <p class="title-ja">ハシナはバングラデシュ政府から逮捕の脅威に直面している</p>
+    <p class="title-en"><a href="https://www.france24.com/en/hasina-faces-arrest-threat-from-bangladeshi-government" target="_blank" rel="noopener">Hasina faces arrest threat from Bangladeshi government</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>バングラデシュは、失脚したシェイク・ハシナ首相がインド亡命先から帰国しようとした場合、即時逮捕されると警告している。彼女の党は、彼女が2024年の抗議活動参加者への致命的な弾圧を巡り、人道に対する罪で欠席裁判で死刑判決を受けているにもかかわらず、月曜日に国境を越える予定であると述べているが、彼女は容疑を否認している。ベナポールの国境検問所では警備が強化され、支持者らが集まるよう呼び掛けられている。フランス24特派員ノヴォディタ・クマリが最新情報を報じている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Bangladesh is warning that ousted Prime Minister Sheikh Hasina will be arrested immediately if she attempts to return from exile in India. Her party says she plans to cross the border on Monday, despite having been sentenced to death in absentia for crimes against humanity over a deadly crackdown on protesters in 2024, charges she rejects. Security has been tightened at the Benapole border crossing, where her supporters are being urged to gather. France 24 correspondent Novodita Kumari reports the latest.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/hasina-faces-arrest-threat-from-bangladeshi-government" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/27 22:17</span>
+    </div>
+
+    
+    <p class="title-ja">ハシナ元首相、バングラデシュに帰国</p>
+    <p class="title-en"><a href="https://www.france24.com/en/ex-pm-hasina-to-return-to-bangladesh" target="_blank" rel="noopener">Ex PM Hasina to return to Bangladesh</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>バングラデシュは、失脚したシェイク・ハシナ首相がインド亡命先から帰国しようとした場合、即時逮捕されると警告している。彼女の党は、彼女が2024年の抗議活動参加者への致命的な弾圧を巡り、人道に対する罪で欠席裁判で死刑判決を受けているにもかかわらず、月曜日に国境を越える予定であると述べているが、彼女は容疑を否認している。ベナポールの国境検問所では警備が強化され、支持者らが集まるよう呼び掛けられている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Bangladesh is warning that ousted Prime Minister Sheikh Hasina will be arrested immediately if she attempts to return from exile in India. Her party says she plans to cross the border on Monday, despite having been sentenced to death in absentia for crimes against humanity over a deadly crackdown on protesters in 2024, charges she denies. Security has been tightened at the Benapole border crossing, where her supporters are being urged to gather.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/ex-pm-hasina-to-return-to-bangladesh" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/26 22:47</span>
+    </div>
+
+    
+    <p class="title-ja">北朝鮮の金氏、観光促進のためスキー場をオープン</p>
+    <p class="title-en"><a href="https://www.dw.com/en/north-korea-s-kim-opens-ski-resort-in-tourism-drive/a-80297900?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">North Korea's Kim opens ski resort in tourism drive</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>孤立した北朝鮮が観光分野の発展に向けた取り組みを強化する中、北朝鮮の指導者金正恩朝鮮労働党委員長が家族とともにスキーリゾートのグランドオープンに出席した。</p><p>中国との国境近くにあるこのリゾートは、北朝鮮の核開発計画を巡る国際制裁に揺れ続ける北朝鮮にとって、重要な歳入を増やすのに役立つだろう。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>国営朝鮮中央通信社（KCNA）は土曜日、三池淵市にあるこのリゾートを、金氏のリーダーシップと一般北朝鮮人の生活水準向上に向けた努力の証しであると称賛した。</p><p>同リゾートは「空高くそびえ立つエキサイティングなスキー場やホテル、宿泊施設、スキーサービスセンター、独特の魅力を持つ商業施設や公共のケータリング施設など、スキー文化に必要な素晴らしい条件をすべて備えている」と同庁は述べた。</p><p>ＫＣＮＡは、金氏の１０代の娘ジュエさんが、中国との国境近くにあるリゾートのゲレンデの一つでスキーをしているところを目撃されたと報じた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>North Korean leader Kim Jong Un has attended the grand opening of a ski resort with his family, as the isolated country steps up efforts to develop its tourism sector.</p><p>The resort, near the border with China , will help Pyongyang to raise vital revenues as it continues to reel from international sanctions over the isolated country's nuclear program.</p><p>The official Korean Central News Agency (KCNA) on Saturday hailed the resort, in the city of Samjiyon, as a testament to Kim's leadership and efforts to improve living standards for ordinary North Koreans.</p><p>The resort "has all wonderful conditions needed for ski culture, including sky-towering exciting ski runs and hotels, lodging places, a skiing service center and commercial and public catering facilities with unique charm," the agency said.</p><p>KCNA reported that Kim's teenage daughter, Ju Ae, was seen skiing down one of the slopes at the resort, near the country's border with China.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/north-korea-s-kim-opens-ski-resort-in-tourism-drive/a-80297900?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/28 00:23</span>
+    </div>
+
+    
+    <p class="title-ja">エルニーニョ洪水によりパラグアイ、ブラジル、エクアドル全土に被害が発生</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/27/el-nino-floods-cause-destruction-across-paraguay-brazil-and-ecuador?traffic_source=rss" target="_blank" rel="noopener">El Nino floods cause destruction across Paraguay, Brazil and Ecuador</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エルニーニョ洪水によりパラグアイ、ブラジル、エクアドル全土に被害が発生</p><p>パラグアイ、ブラジル、エクアドルでは、エルニーニョに関連した深刻な洪水や地滑りのため、数千世帯が町から避難している。国連は気象現象のピークは1月にあると推定している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>El Nino floods cause destruction across Paraguay, Brazil and Ecuador</p><p>Thousands of families in Paraguay, Brazil and Ecuador have been evacuating their towns due to severe El Nino-linked flooding and landslides. The United Nations estimates the weather phenomenon will peak in January.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/27/el-nino-floods-cause-destruction-across-paraguay-brazil-and-ecuador?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/28 00:23</span>
+    </div>
+
+    
+    <p class="title-ja">「キューバに対する米国の圧力は甚大な精神衛生上の危機を引き起こしている」</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/27/us-pressure-on-cuba-is-causing-enormous-mental-health?traffic_source=rss" target="_blank" rel="noopener">‘US pressure on Cuba is causing enormous mental health crisis’</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>「キューバに対する米国の圧力は甚大な精神衛生上の危機を引き起こしている」</p><p>米議員らはトランプ政権に対し、キューバで軍事行動を開始しないよう警告している。ガーディアン紙のルアリド・ニコル特派員はアルジャジーラに対し、米国の圧力の高まりがハバナの一般庶民にいかに大きな打撃を与えているかを語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>‘US pressure on Cuba is causing enormous mental health crisis’</p><p>US lawmakers are warning the Trump administration against launching military action in Cuba. Ruaridh Nicoll, correspondent for The Guardian, tells Al Jazeera how increasing US pressure is taking a toll on ordinary people in Havana.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/27/us-pressure-on-cuba-is-causing-enormous-mental-health?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/27 22:34</span>
+    </div>
+
+    
+    <p class="title-ja">ボリビア、エルニーニョ関連の熱波で13人死亡、大統領発表</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c3y0085rxvlko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">El Niño-linked heatwave in Bolivia kills 13, president says</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ボリビア南部で、今年の激しいエルニャオ現象に関連した熱波の結果、13人が死亡したと同国の大統領が発表した。</p><p>ロドリゴ・パス大統領は、過去１週間で気温が４０度に達したタリハ地域での死者数に「深く悲しんでいる」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同時に、ボリビアの首都ラパスでの大雨により川が氾濫し、洪水が発生し9人が死亡したと同氏は述べた。</p><p>南米の国における極端な気象は、その多様な地理によって促進され、同じエルニーニョが気象パターンにさまざまな影響を与える可能性があることを示しています。</p><p>今年の記録的なエルニーニョ現象（太平洋の海面水温の周期的上昇）は、すでにアンデス山脈地域で洪水や地滑りを引き起こしており、世界中の気象システムに広範な影響を与えている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Thirteen people have died as a result of a heatwave in southern Bolivia linked to this year's intense El NiÃ±o phenomenon, the country's president says.</p><p>President Rodrigo Paz said he was "deeply saddened" by the deaths in the region of Tarija, where temperatures reached 40C in the past week.</p><p>At the same time, heavy rainfall in the Bolivian capital, La Paz, has caused rivers to overflow, resulting in floods that killed nine people, he said.</p><p>The weather extremes in the South American nation, facilitated by its diverse geography, show the varied influence that the same El NiÃ±o can have on weather patterns.</p><p>This year's record El NiÃ±o - a periodic warming of sea surface temperatures in the Pacific - has already caused flooding and landslides in the mountainous Andes region, while having wider effects on weather systems around the globe.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c3y0085rxvlko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/27 20:17</span>
+    </div>
+
+    
+    <p class="title-ja">エルニーニョ現象は2027年まで続く</p>
+    <p class="title-en"><a href="https://www.france24.com/en/el-nino-to-persist-well-into-2027" target="_blank" rel="noopener">El Nino to persist well into 2027</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロドリゴ・パス大統領は、ボリビア南部の熱波により過去3日間で13人が死亡したと発表し、極度の気温をエルニーニョ現象と関連付けた。南アメリカの他の場所でも、エルニーニョは大雨や洪水と関係しています。パラグアイでは土曜日、当局がパラグアイ川の水位上昇により遮断される恐れがある住民7,500人の町からの避難を発表した。リザ・カミノフは、この地域全体の異常気象の影響について報告しています。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A heatwave in southern Bolivia has killed 13 people over the past three days, according to President Rodrigo Paz, who linked the extreme temperatures to the El Niño climate phenomenon. Elsewhere in South America, El Niño has been associated with heavy rainfall and flooding. In Paraguay, authorities announced on Saturday the evacuation of a town of 7,500 residents threatened with being cut off by rising waters from the Paraguay River. Liza Kaminov reports on the impact of the extreme weather across the region.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/el-nino-to-persist-well-into-2027" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/27 05:45</span>
+    </div>
+
+    
+    <p class="title-ja">ナイジェリアで群衆に押しつぶされ、食べ物やクリスマスプレゼントを待っていた21人が死亡</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cwp883p2qeg5o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Crowd crush kills 21 people waiting for food and Christmas gifts in Nigeria</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ナイジェリア北部バウチ州の州庁舎で群衆が衝突し、少なくとも21人が死亡、数人が負傷したと警察が発表した。</p><p>土曜日には、食べ物やクリスマスプレゼントを集めるために何千人もの人々がそこに集まりました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>事件に関与した人々は主にイスラム教徒が多数を占める国家のキリスト教徒コミュニティの出身者とみられている。</p><p>この事件は、ナイジェリア南部のカラバルで2件の衝突事故が発生し、少なくとも19人が死亡、十数人が負傷した翌日に起きた。</p><p>ナイジェリア北部のナイジェリアキリスト教協会（CAN）のジョン・ハヤブ牧師はBBCに対し、多くの人が早めに到着したが、群​​衆の前に着くのに苦労する人もいたと語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least 21 people have been killed and several injured in a crowd crush at the state government house in Nigeria's northern Bauchi state, police have said.</p><p>Thousands of people had gathered there to collect food and Christmas gifts on Saturday.</p><p>Those involved in the incident are believed to have come mainly from Christian communities in the predominantly Muslim state.</p><p>It comes a day after at least 19 people died and over a dozen were injured in two crushes in Calabar in southern Nigeria.</p><p>The president of the Christian Association of Nigeria (CAN) in northern Nigeria, Rev John Hayab, told the BBC many people had arrived early, but some struggled to get to the front of the crowd.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cwp883p2qeg5o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/27 03:59</span>
+    </div>
+
+    
+    <p class="title-ja">マダ・マスル事件、エジプトで報道の自由が裁判に</p>
+    <p class="title-en"><a href="https://www.dw.com/en/mada-masr-case-puts-press-freedom-on-trial-in-egypt/a-80285705?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Mada Masr case puts press freedom on trial in Egypt</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>リナ・アッタラは疲れきっています。エジプトの独立系ニュースポータルのマダ・マスル編集長は、10月27日以来、ニュース編集室の存続と自身の自由のために戦ってきた。「私は重要なことをやろうとしている。弁護士と協力し、チームを団結させ、希望を持ち続けようとしている。でも、私の心の一部は疲れていて、私の一部はこのすべてに対処しなければならないことに憤りを感じている。でも、それがこの仕事を選ぶという人が支払わなければならない代償なのだと思う」とアタラーさんはDWに語った。</p><p>10月27日、カイロの裁判所はアタラに対し300万エジプトポンド（4万8000ユーロ、または5万3300ドル）の罰金を科し、マダ・マスルの閉鎖を命じた。罪状は政府の許可を得ずにニュースウェブサイトを運営したこと。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>2024年の別の訴訟では、ジャーナリストは欠席裁判で懲役1年と罰金200万エジプトポンドの判決を受けた。この場合、当局はまた、「誤った情報」を広めたとして彼女を非難した。</p><p>その間、編集スタッフは仕事を再開しました。 「控訴が受理された瞬間、判決は最終的なものではなく、法的な余地が与えられたと考えました」と彼女は語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Lina Attalah is exhausted. The editor-in-chief of the independent Egyptian news portal Mada Masr has been fighting for the survival of her newsroom and for her own freedom since October 27. "I am trying to do what matters, work with the lawyers, keep the team together, keep the hope. But a part of me is tired, and part of me is angry that we have to deal with all of this. But I guess that is the price one has to pay for choosing to do this job," Attalah told DW.</p><p>On October 27, a court in Cairo fined Attalah 3 million Egyptian pounds (€48,000, or $53,300) and ordered the closure of Mada Masr . The charge: operating a news website without a government license.</p><p>In a separate 2024 case, the journalist was sentenced in absentia to one year in prison and a fine of two million Egyptian pounds. In this case, the authorities also accused her of spreading "misinformation."</p><p>In the meantime, the editorial staff has resumed its work. "We thought the moment the appeal was accepted , the verdict was not final, which gives us legal room," she said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/mada-masr-case-puts-press-freedom-on-trial-in-egypt/a-80285705?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/26 20:32</span>
+    </div>
+
+    
+    <p class="title-ja">ボコ・ハラムの攻撃で数十人のチャド兵士が死亡</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/26/g-s1-161168/boko-haram-attack-kills-dozens-of-chadian-soldiers" target="_blank" rel="noopener">Boko Haram attack kills dozens of Chadian soldiers</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2015年3月5日、チャド、ヌグブアのチャド湖畔の村をパトロールするチャド軍兵士。ジェローム・ディレイ/AP キャプションを隠す</p><p>ボコ・ハラムによる攻撃でチャド軍兵士56人が死亡、145人が負傷したと軍報道官が金曜深夜の放送で発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この攻撃は木曜日にチャド湖地域で発生し、武装集団が軍のパトロールを襲撃し、中央アフリカの国軍に対する最悪の攻撃の一つとなった。</p><p>チャド軍報道官のチャナン・イッサハ・アチェイク大将は国営テレビで読み上げた声明で、「軍参謀本部は殉教者の追悼に敬意を表し、負傷者の早期回復を祈っている」と述べた。軍によると、チャド軍兵士１４５人のうち３人が重傷を負っている。</p><p>同氏は、この衝突で上級将校４人を含むボコ・ハラム戦闘員２００人以上が死亡、数十人が負傷したと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Chadian soldiers patrol in the Lake Chad shore village of N'Gouboua, Chad, March 5, 2015. Jerome Delay/AP hide caption</p><p>An attack by Boko Haram killed 56 Chadian soldiers and wounded 145 others, an army spokesperson said in a late Friday broadcast.</p><p>The attack happened on Thursday in the Lake Chad region when the armed group stormed a military patrol in one of the deadliest attacks against the military of the central African country.</p><p>"The General Staff of the Armed Forces bows to the memory of the martyrs and wishes the wounded a speedy recovery," Gen. Chanane Issakha Acheikh, spokesperson for the Chadian army, said in a statement read on national television. Three of the 145 Chadian soldiers are critically hurt, according to the army.</p><p>He said more than 200 Boko Haram fighters were killed in the clash, including four senior officers, and dozens were wounded.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/26/g-s1-161168/boko-haram-attack-kills-dozens-of-chadian-soldiers" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-28";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
