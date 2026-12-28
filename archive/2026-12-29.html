@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月29日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/29 03:15</span>
+    </div>
+
+    
+    <p class="title-ja">ロシア空爆でウクライナで8人死亡、プーチン大統領がミサイルがフィンランドに侵入したことを確認</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/28/russian-strikes-kill-8-in-ukraine-as-putin-confirms-missile-entered-finland?traffic_source=rss" target="_blank" rel="noopener">Russian strikes kill 8 in Ukraine as Putin confirms missile entered Finland</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシアの攻撃により、ウクライナ国内で少なくとも８人が死亡し、このうちハリコフ東部地域では４人が死亡したと地方当局が発表した。</p><p>ハリコフ検察庁は、月曜日にバルヴィンコヴェ市でジェット推進ドローンの攻撃により民間車両2台が炎上し、男性3名と女性1名が死亡したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>これに先立ち、ロシアによるザポリージャの住宅への空爆で３人が死亡し、北西部ジトームィル地域の交通インフラへの攻撃で１人が死亡したと、地域軍当局が月曜朝発表した。</p><p>一方、ロシア国防省は、ロシアの防空部隊が一晩で198機のウクライナ製無人機を撃墜したと発表した。</p><p>地元当局者によると、ロストフ・ナ・ドヌ市と南部スタヴロポリ地域のネビンノミスクでウクライナ軍の無人機攻撃があり、９人が負傷した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian attacks have killed at least eight people in Ukraine, including four in the eastern Kharkiv region, regional authorities have said.</p><p>The Kharkiv prosecutor’s office said a jet-powered drone attack caused two civilian vehicles to catch fire in the town of Barvinkove, killing three men and one woman on Monday.</p><p>Earlier, a Russian air strike on a house in Zaporizhzhia killed three people, while an attack on transport infrastructure in the region of Zhytomyr, in the northwest, killed one, regional military administrations said on Monday morning.</p><p>Meanwhile, Russia’s defence ministry says its air defences downed 198 Ukrainian drones overnight.</p><p>Nine people were wounded in Ukrainian drone attacks in the city of Rostov-on-Don and in Nevinnomyssk, in the southern Stavropol region, according to local officials.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/28/russian-strikes-kill-8-in-ukraine-as-putin-confirms-missile-entered-finland?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/29 02:07</span>
+    </div>
+
+    
+    <p class="title-ja">ロシアのウクライナ攻撃で少なくとも4人死亡、休日停戦予定前にキエフで停電</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261228-russian-strikes-ukraine-kill-at-least-4-cut-power-kyiv-ahead-planned-holiday-ceasefire" target="_blank" rel="noopener">Russian strikes on Ukraine kill at least 4, cut power in Kyiv ahead of planned holiday ceasefire</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>計画されている３回の休日休戦のうち２回目を前に、ロシアのウクライナ空爆で少なくとも４人が死亡し、首都キエフで停電が発生したと当局者が月曜日に発表した。ウクライナのウォロディミル・ゼレンスキー大統領は、ロシア政府が今週後半に「新たな大規模攻撃」を準備していることが情報報告で示されたと警告した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian strikes on Ukraine killed at least four people and caused blackouts in the capital Kyiv, officials said Monday, ahead of the second of three planned holiday truces. Ukrainian President Volodymyr Zelensky warned that intelligence reports showed that Moscow was preparing "a new massive strike" later this week.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261228-russian-strikes-ukraine-kill-at-least-4-cut-power-kyiv-ahead-planned-holiday-ceasefire" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/29 02:00</span>
+    </div>
+
+    
+    <p class="title-ja">ギリシャ移民大臣、「国境を守る」ことについて謝罪なし</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/talk-to-al-jazeera/2026/12/28/greek-migration-minister-makes-no-apologies-for-protecting-its?traffic_source=rss" target="_blank" rel="noopener">Greek Migration Minister makes no apologies for ‘protecting its borders’</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ギリシャの移民大臣は、亡命希望者や不法移民を取り締まる同国の政策を擁護した。</p><p>ギリシャは亡命希望者や不法移民にとってヨーロッパへの主要な玄関口となっている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>毎年、何千人もの人々がより良い生活を求めてボートで危険な旅をしています。</p><p>政府は亡命申請を難しくするために移民法を厳格化しているが、それについて悪びれる様子はない。</p><p>ギリシャのタノス・プレヴリス移民・亡命大臣は、自身のアプローチを「移民に対して厳しい」と表現した。同氏は、ギリシャの政策をヨーロッパで最も厳しいものにする決意だと語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Greece's migration minister defends his country’s policy to crackdown on asylum seekers and undocumented migrants.</p><p>Greece is a main gateway to Europe for asylum seekers and undocumented migrants.</p><p>Each year, thousands of people make the treacherous journey by boat in search of a better life.</p><p>The government is tightening its migration laws to make it harder to claim asylum – and it’s unapologetic about it.</p><p>Greece’s Minister for Migration and Asylum Thanos Plevris has described his approach as “hard on migration”. He says he’s determined to make Greece’s policies the toughest in Europe.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/talk-to-al-jazeera/2026/12/28/greek-migration-minister-makes-no-apologies-for-protecting-its?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/28 12:10</span>
+    </div>
+
+    
+    <p class="title-ja">セルビアの学生主導運動が大統領選挙で勝利を宣言</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw2447qzr0vro?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Serbia's student-led movement declares victory in presidential election</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>セルビアの学生主導の運動は日曜日の夜、同国の大統領選挙での勝利を宣言し、予備結果では候補者ラドミール・サイエが得票率80％以上を獲得したことが示された。</p><p>Student Listのデータによると、SaiÄiÄが得票率86.6％を獲得し、世論調査会社CRTAは同氏の得票率が83.7％だったという。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>日曜日の投票は、長年国家主義者のリーダーを務めてきたアレクサンダー・ヴィエ氏の後任を決めるために行われた。アレクサンダル氏は10月の議会投票に立候補するために辞任し、スチューデント・リストによって失脚させられた。</p><p>CRTAによると、選挙の投票率は33.2％で、10月の議会選挙よりも大幅に低かった。</p><p>「今日投票した人は皆、私にせよ他の候補者にせよ、より良く美しいセルビアを望んでいたと心から信じています」とサイエシェン氏は発表後に語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Serbia's student led-movement declared victory in the country's presidential election on Sunday evening, with preliminary results showing their candidate, Radomir SaiÄiÄ, winning more than 80% of the vote.</p><p>The Student List said their data showed SaiÄiÄ won 86.6% of the vote, while pollster CRTA said his share was 83.7%.</p><p>Sunday's vote was held to decide who would replace long-time nationalist leader Aleksandar VuÄiÄ, who quit the post to stand in October's parliamentary vote in which he was ousted by Student List.</p><p>Turnout in the election was 33.2%, according to CRTA - considerably lower than in October's parliamentary elections.</p><p>"I sincerely believe that everyone who voted today, whether for me or another candidate, wanted a better and more beautiful Serbia," SaiÄiÄ said after the announcement.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw2447qzr0vro?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/29 02:37</span>
+    </div>
+
+    
+    <p class="title-ja">イスタンブールの建物が解体中に高速道路に倒壊</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/28/building-in-istanbul-collapses-onto-highway-during-demolition?traffic_source=rss" target="_blank" rel="noopener">Building in Istanbul collapses onto highway during demolition</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスタンブールの建物が解体中に高速道路に倒壊</p><p>ビデオには、都市再開発プロジェクトの一環として制御された解体が行われている間に、イスタンブールの高速道路に11階建てのビルが倒壊した瞬間が映っている。トルコ当局は、この事件による死者や負傷者はいなかったと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Building in Istanbul collapses onto highway during demolition</p><p>Videos show the moment an 11-storey building collapsed onto a highway in Istanbul while it was undergoing controlled demolition as part of an urban renewal project. Turkish authorities say no one was killed or injured in the incident.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/28/building-in-istanbul-collapses-onto-highway-during-demolition?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/29 01:42</span>
+    </div>
+
+    
+    <p class="title-ja">いいえ、イスラエルはキリスト教を禁止する準備ができていません</p>
+    <p class="title-en"><a href="https://www.france24.com/en/middle-east/20261228-israel-ready-ban-christianity" target="_blank" rel="noopener">No, Israel isn’t getting ready to ban Christianity</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月初旬に投稿されてからXとFacebookで100万回以上の閲覧を集めた一連の投稿は、イスラエルがキリスト教を推進したとして人々に懲役刑を科すことを計画していると主張した。投稿には、米国のテレビ局ニューズマックスが放送したニュースレポートのクリップが掲載されていた。しかし、これらの主張には重要な文脈が欠けています。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A series of posts that garnered more than a million views on X and Facebook after they were posted in early December 2026 claimed that Israel was planning to sentence people to prison for promoting Christianity. The posts featured a clip from a news report broadcast by the US TV channel Newsmax. However, these claims are lacking important context.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/middle-east/20261228-israel-ready-ban-christianity" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/28 19:14</span>
+    </div>
+
+    
+    <p class="title-ja">クルド人の利益は中東全域で解消されつつあるのでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/are-kurdish-gains-unraveling-across-the-middle-east/a-80073867?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Are Kurdish gains unraveling across the Middle East?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026 年はクルド人にとって困難な年となりました。シリアでは、シリア内戦中の 2012 年に出現した事実上のクルド人の自治制度が終焉を迎えました。</p><p>イラクでは、バグダッドの中央政府が半自治地域への圧力を強める中、クルド主要政党間の内紛が続いている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トルコでは、昨年解散の決定を発表したクルディスタン労働者党（PKK）との数十年にわたる紛争を終結させる取り組みが進められている。しかし、武装解除プロセスは依然として不完全であり、このグループは依然としてトルコ、米国、欧州連合などによってテロ組織として分類されている。</p><p>文化的認知の向上や少数派としての政治的権利など、その他の側面も未解決のままです。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The year 2026 has been a difficult one for Kurds . In Syria, the de facto Kurdish system of self-rule which had emerged in 2012 during the Syrian civil war came to an end .</p><p>In Iraq, infighting among the leading Kurdish parties continues as the central government in Baghdad increases pressure on the semi-autonomous region.</p><p>In Turkey, efforts are underway to end the decades-long conflict with the Kurdistan Workers' Party ( PKK ), which announced its decision to dissolve last year. However, the disarmament process remains incomplete and the group is still classified as a terrorist organization by Turkey, the United States and the European Union, among others.</p><p>Other aspects such as greater cultural recognition and political rights as a minority remain unresolved.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/are-kurdish-gains-unraveling-across-the-middle-east/a-80073867?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/28 02:51</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル空爆で死亡したヒズボラ司令官の葬儀が行われた</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw5yy4l24873o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Funeral held for Hezbollah commander killed in Israeli strike</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>レバノンの首都南部でイスラエルの空爆で暗殺されたヒズボラ軍最高司令官の葬儀のため、大勢の支持者がベイルートの街頭に繰り出した。</p><p>イスラエル国防軍（IDF）は土曜日、ソーシャルメディアへの投稿で、「差し迫った脅威を除去するため」、イランが支援するシーア派イスラム主義組織のビラル・アブ・イッサ参謀長をレバノン山地の隠れ家で襲撃したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ヒズボラは、「イスラエルの裏切り攻撃を受​​けて」「聖戦士上級司令官」アブ・イッサが死亡したことを確認した。</p><p>この攻撃は、今月ベンヤミン・ネタニヤフ首相に代わってガディ・アイゼンコット氏が首相に就任して以来、イスラエルによるレバノン武装勢力に対する最も大規模な攻撃となる。</p><p>レバノンのジョセフ・アウン大統領は、アブ・イッサ氏を殺害した攻撃を「容認できない」と非難し、米国が仲介した停戦協定に対する「イスラエルによる一連の違反をさらに増大させる」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Crowds of supporters have taken to the streets of Beirut for the funeral of Hezbollah's top military commander who was assassinated in an Israeli air strike in the south of the Lebanese capital.</p><p>The Israel Defense Forces (IDF) said in a social media post on Saturday that it hit Bilal Abu Issa, chief-of-staff for the Iran-backed Shia Islamist group, "at a hideout in the Mount Lebanon area in order to remove an immediate threat".</p><p>Hezbollah confirmed the death of its "senior Jihadi commander" Abu Issa "following a treacherous Israeli attack".</p><p>The strike marks Israel's most significant attack on the Lebanese armed group since Gadi Eisenkot replaced Benjamin Netanyahu as prime minister this month.</p><p>Lebanese President Joseph Aoun condemned the strike that killed Abu Issa as "unacceptable", saying it "adds to the series of violations by Israel" of a US-brokered ceasefire deal.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw5yy4l24873o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/29 02:38</span>
+    </div>
+
+    
+    <p class="title-ja">なぜ韓国の学生たちは別の指導者への信頼を失ったのか</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-south-korea-s-students-have-lost-faith-in-another-leader/a-80306447?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why South Korea's students have lost faith in another leader</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>学生たちは、2024年12月に戒厳令を布告した当時の韓国大統領尹錫悦に対する反乱の主導勢力の1人で、尹氏の保守政権に対する全国的な反発に加わり、新政府への交代を要求した。</p><p>2年後、学生たちはソウルの街頭に戻ってきて、今度はユン氏の後継者であるイ・ジェミョン氏の政策に抗議している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>土曜日、韓国全土の24の大学の少なくとも5,000人の学生がソウル中心部の国会にデモ行進し、国会による最近のチョ・ヒデ最高裁判所長官の弾劾に抗議した。</p><p>日曜日、韓国の首都で約2,000人の中高生が氷点下の気温にも耐えて同じ問題について声を上げた。</p><p>聯合ニュースの報道によると、彼らのプラカードはチョ氏の「報復弾劾」で政府を非難し、「教科書で教えられている三権分立を若者たちに守らせよう」などのスローガンを掲げていた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Students were among the leading forces in the uprising against then-South Korean President Yoon Suk Yeol when he declared martial law in December 2024, joining the nationwide backlash against Yoon's conservative administration and demanding it be replaced by a new government.</p><p>Two years later, students are back on the streets of Seoul, this time protesting against the policies of Yoon's successor, Lee Jae Myung .</p><p>On Saturday, at least 5,000 students from 24 universities across South Korea marched on the National Assembly in central Seoul, protesting against Parliament's recent impeachment of Supreme Court Chief Justice Jo Hee De.</p><p>On Sunday, around 2,000 middle and high school students braved sub-zero temperatures in the South Korean capital to make their voices heard on the same issue.</p><p>Yonhap News reported that their placards accused the government of "retaliatory impeachment" of Jo and displayed slogans such as "Let young people defend the separation of powers that is taught in our textbooks."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-south-korea-s-students-have-lost-faith-in-another-leader/a-80306447?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/28 19:58</span>
+    </div>
+
+    
+    <p class="title-ja">失脚したシェイク・ハシナ首相、バングラデシュ帰国失敗後再挑戦を誓う</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cm755z9y31plo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Ousted PM Sheikh Hasina vows to try again after failed attempt to return to Bangladesh</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>失脚したバングラデシュのシェイク・ハシナ首相は、一か八かの再入国の試みが失敗した後、再挑戦すると誓った。</p><p>彼女は2024年に辞任し、インドに亡命したが、その後、コストの上昇と汚職に対する大規模な抗議活動のさなか、群衆が官邸に押し寄せた。彼女は残忍な弾圧を命令した罪で死刑判決を受け、国連はその弾圧で約1,400人が死亡したと推定している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>投獄と暴動の警告にもかかわらず、79歳のリーダーは復帰すると発表した。彼女は月曜日に国境のインド側に到着し、警備員とカメラマンが強化された。</p><p>しかし彼女はバングラデシュへの入国を禁止されたと記者団に語り、「なぜ自分の国への入国が許されないのか」と付け加えた。</p><p>彼女は、交差点のゲートは「重い鎖」で施錠されており、コンテナが邪魔をしていると語った。 「彼らは私に対して繰り返し訴訟を起こし、今では私の帰国を妨害しています。なぜ彼らは私を止めるのですか？」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ousted Bangladesh prime minister Sheikh Hasina has vowed to try again after a high-stakes attempt to re-enter her country failed.</p><p>She resigned and fled to India in 2024 before crowds stormed her official residence amid mass protests over rising costs and corruption. She was sentenced to death for ordering a brutal crackdown in which the UN estimates some 1,400 people were killed.</p><p>Despite warnings of imprisonment and unrest, the 79-year-old leader announced she would return. She arrived on the Indian side of the border on Monday to increased security and camera crews.</p><p>But she was barred from entering Bangladesh, she told reporters, adding: "Why can I not be allowed to enter my own country?"</p><p>She said the gate at the crossing was locked with a "heavy chain" and obstructed by containers. "They have repeatedly filed cases against me and are now obstructing my return. Why are they stopping me?"</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cm755z9y31plo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/28 18:49</span>
+    </div>
+
+    
+    <p class="title-ja">戦争に疲れたアメリカ人は、中国の攻撃の可能性から台湾を守る意欲が薄れている</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/28/nx-s1-6085695/poll-americans-support-for-u-s-involvement-in-china-taiwan-conflict-has-dropped" target="_blank" rel="noopener">War-weary Americans grow less willing to defend Taiwan against a possible Chinese attack</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ファイル - 台湾の予備役兵は、2025年に台湾全土で行われる漢光年次軍事演習に参加する。ジャン・カメンジンド・ブルームビー/NPR キャプションを隠す</p><p>台湾・台北 – 米国政府が海外の紛争に巻き込まれ続けている中、米国の世論は静かな変化を迎えている。台湾に対する全体的な支持は依然高いものの、米国の軍事介入に対する直接的・間接的な支持は減少傾向にある。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>シカゴ国際問題評議会の最新世論調査によると、台湾防衛のため米軍の投入に賛成する人はわずか26％で昨年の43％から減少し、中国の海上封鎖を破ることに賛成する人は30％で47％から減少した。</p><p>この調査結果は、台北が島周辺で定期的に軍事演習を行っている中国からの圧力の高まりに直面しており、台北の民主主義に対するトランプ政権の支持が疑問視されている中で発表された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>FILE - Taiwanese reservists participate in Han Kuang annual military exercises across Taiwan in 2025. Jan Camenzind Broomby/NPR hide caption</p><p>TAIPEI, Taiwan – As Washington remains entangled in conflicts abroad, American public opinion is undergoing a quiet shift. While overall support for Taiwan remains high, backing for U.S. military intervention—both direct and indirect— is on the decline.</p><p>Just 26% are in favor of using U.S. forces to defend Taiwan, down from 43% last year, while 30% are in favor of breaking a Chinese naval blockade, down from 47%, according to a new poll by the Chicago Council on Global Affairs.</p><p>The findings come as Taipei faces rising pressure from China, which regularly conducts military exercises around the island, and the Trump administration's support for the island's democracy is being questioned.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/28/nx-s1-6085695/poll-americans-support-for-u-s-involvement-in-china-taiwan-conflict-has-dropped" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/28 17:29</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、AIチップの輸出に厳しい制限を設ける法案には署名しないと表明</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cr4ggw79p2qvo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Trump says he will not sign bill that puts tight limits on AI chip exports</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、AIチップの輸出制限を強化する法案には署名しないと述べ、法案は「必要ない」とし、米中関係に「深刻なダメージ」を与えると主張した。</p><p>同氏は、自身の署名なしでも法案の審議を進めることを許可すると付け加えた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領の日曜日の発表は、12月に議会が可決した法案に署名すると述べた今週初めの立場からの反転を示すものである。</p><p>輸出管理近代化法は議会で全会一致で可決され、議員らは国家安全保障と米国のテクノロジー部門の保護に役立つと述べた。</p><p>この法案は、中国および米国の敵とみなされるその他の国への半導体チップ製造装置の販売を制限することを目的とした5つの別々の法案を1つに統合したものである。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump has said he will not sign a bill that would put tighter limits on AI chip exports, calling it "not necessary" and arguing that it would do "serious damage" to the US-China relationship.</p><p>He added that he would allow the legislation to move forward without his signature.</p><p>Trump's Sunday announcement marks a reversal from his position earlier this week, when he said he would sign the legislation Congress passed in December.</p><p>The Export Controls Modernization Act was passed unanimously by Congress, with lawmakers saying it would help protect national security and the US technology sector.</p><p>The legislation consolidates five separate bills into one aimed at restricting the sale of semiconductor chip manufacturing equipment to China and other countries considered American adversaries.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cr4ggw79p2qvo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/29 05:02</span>
+    </div>
+
+    
+    <p class="title-ja">専門家らは米国のキューバ攻撃は国内法と国際法に違反していると指摘</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/28/experts-say-us-strike-on-cuba-violates-domestic-and-international-law?traffic_source=rss" target="_blank" rel="noopener">Experts say US strike on Cuba violates domestic and international law</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ政権は、キューバに対する一方的な攻撃が国内法および国際法に違反したとする法律専門家や米国議員らの主張を押し返した。</p><p>ドナルド・トランプ大統領とその政府高官は、米軍のF-35戦闘機が政府が無人機とミサイルの保管施設だと主張した場所に数十発の爆弾を投下したわずか数時間後の月曜日の記者会見で演説した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領は、米軍が米国の国家安全保障を脅かす拠点を「精密」攻撃しており、さらなる軍事作戦への扉は開いたままだと述べた。トランプ大統領は、今後のワシントンとハバナの接触が「われわれの満足のいくものに」ならなければ、「われわれはまだ終わっていない」と警告した。彼は後に「キューバは自由になる」と宣言した。</p><p>マルコ・ルビオ米国務長官も、キューバのドローン販売店疑惑を「米国の国家安全保障に対する直接の脅威」と述べ、政権の法的立場を擁護した。</p><p>「大統領には権限があるだけではなく、国益や国家安全保障に反するあらゆる脅威からこの国を守る義務がある」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Trump administration has pushed back on assertions from legal experts and United States lawmakers that its unilateral strike on Cuba violated domestic and international law.</p><p>President Donald Trump and his top officials addressed a news conference on Monday, just hours after US F-35 fighter jets dropped dozens of bombs on what the administration said were drone and missile storage facilities.</p><p>Trump said US forces had carried out “precision” strikes on sites that threatened US national security, leaving the door open to further military operations. If upcoming contacts between Washington and Havana do not “happen to our satisfaction”, Trump warned, “we’re not finished”. He later declared that “Cuba will be free”.</p><p>US Secretary of State Marco Rubio also defended the administration’s legal position, describing the alleged Cuban drone stores as a “direct threat to the national security of the United States”.</p><p>“The president doesn’t just have the power, he has the obligation to protect this country from any threats that it faces against its national interest or its national security,” he said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/28/experts-say-us-strike-on-cuba-violates-domestic-and-international-law?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/29 04:34</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領はキューバ攻撃を正当化するためにモンロー主義を発動する。その歴史はこちら</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/28/nx-s1-6094127/trump-cuba-monroe-doctrine" target="_blank" rel="noopener">Trump invokes the Monroe Doctrine to justify attacking Cuba. Here's its history</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>月曜日、マルコ・ルビオ国務長官（左）とピート・ヘグセス国防長官（右）がクラブ「マール・ア・ラーゴ」で聞くトランプ大統領の演説。アレックス・ブランドン/AP キャプションを隠す</p><p>トランプ大統領は、キューバへの攻撃命令の正当化として、2世紀以上前に遡る米国の外交政策の原則を再び引用している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>1823年の議会演説で、ジェームズ・モンロー大統領は、「自国のシステムを西半球に拡張しようとするいかなる試み」も「我々の平和と安全にとって危険」とみなされるだろうと宣言し、アメリカ大陸に干渉しないようヨーロッパ列強に警告した。</p><p>しかし、モンロー・ドクトリンは、その発足以来、主に米国のライバルに対する警告であったものから、この地域における米国の軍事行動の正当化に近いものへとゆっくりと進化してきた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Trump speaks as Secretary of State Marco Rubio, left, and Defense Secretary Pete Hegseth, right, listen at his Mar-a-Lago club on Monday. Alex Brandon/AP hide caption</p><p>President Trump is once again invoking his own version of a U.S. foreign policy doctrine that dates back more than two centuries as a justification for ordering an attack on Cuba.</p><p>In an 1823 address to Congress , President James Monroe cautioned European powers against interfering in the Americas by declaring that "any attempt on their part to extend their system" to the Western Hemisphere would be seen as "dangerous to our peace and safety."</p><p>But since its inception, the Monroe Doctrine has slowly evolved from what was largely a warning to U.S. rivals into something closer to a justification for U.S. military action in the region.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/28/nx-s1-6094127/trump-cuba-monroe-doctrine" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/29 01:45</span>
+    </div>
+
+    
+    <p class="title-ja">米国がキューバを攻撃、外交断絶につながる大規模なエスカレーション</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261228-us-strikes-cuba-in-a-major-escalation-leading-to-a-diplomatic-rupture" target="_blank" rel="noopener">US strikes Cuba in a major escalation leading to a diplomatic rupture</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国は月曜日、キューバの首都にある海軍造船所に対して夜明け前に空爆を開始した。ドナルド・トランプ大統領は、今回の攻撃は米国本土に「直接の脅威」をもたらすミサイルと無人機プログラムを標的としたものだと述べたが、その主張を裏付ける証拠は示されなかった。このストライキは数カ月にわたる脅迫に続いて劇的なエスカレーションを示し、隣国両国間にここ数十年で最も深刻な亀裂を引き起こした。キューバは米国との残りの外交関係を速やかに断絶し、米国外交官にハバナからの退去を命じ、米国政府が国際法に違反していると非難した。バッキンガム大学国際キューバ研究研究所所長スティーブン・ウィルキンソン氏をゲストに迎え、この展開について話し合います。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The United States launched pre-dawn airstrikes on a naval shipyard in Cuba's capital on Monday. President Donald Trump said the strikes targeted a missile and drone programme that posed a "direct threat" to the US homeland, but provided no evidence to support the claim. The strikes marked a dramatic escalation following months of threats, triggering the most serious rupture in decades between the two neighbours. Cuba swiftly severed its remaining diplomatic ties with the US, ordered American diplomats out of Havana and accused Washington of violating international law. We discuss the developments with our guest Stephen Wilkinson, chairman of the International Institute for the Study of Cuba at the University of Buckingham.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261228-us-strikes-cuba-in-a-major-escalation-leading-to-a-diplomatic-rupture" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/29 01:33</span>
+    </div>
+
+    
+    <p class="title-ja">なぜキューバ経済は崩壊しているのか</p>
+    <p class="title-en"><a href="https://www.dw.com/en/why-cuba-s-economy-is-collapsing/a-80303624?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Why Cuba's economy is collapsing</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ここ数十年で最悪の危機に陥っているキューバ経済は、ドナルド・トランプ大統領が米国の安全保障に脅威をもたらすハバナの無人機施設を米軍が爆撃したことを受け、さらなる悲惨な状況に直面している。</p><p>この攻撃は、米国によるカリブ海の島に対する1年間にわたる燃料封鎖に加えて行われた。すでに長年にわたる食料や医薬品の不足、計画停電、インフレの高騰に陥っている共産主義国に新たな打撃を与えるものだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>キューバのホアキン・アロンソ・バスケス経済大臣は今月初めに議会で、政府は今年の経済が12％縮小すると予想していると述べた。</p><p>キューバは長年にわたりベネズエラからの補助金に依存しており、同国の石油需要の約3分の1をベネズエラが供給していた。これらの供給は、トランプ大統領が隣国ベネズエラへの空爆と長年の指導者ニコラス・マドゥロ氏の拘束を命じた2026年の初めに突然停止された。</p><p>米国大統領はまた、キューバに石油を供給している国には関税をかけると脅し、キューバの最大の供給国であるメキシコに供給を停止するよう促した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Cuba's economy, which is in its worst crisis in decades, faces more misery after the United States military bombed what President Donald Trump said was a drone facility in Havana that posed a threat to US security.</p><p>The strike comes on top of a yearlong US fuel blockade of the Caribbean island. It deals a fresh blow to a communist country already mired in years of shortages of food and medicine, rolling blackouts and soaring inflation.</p><p>Cuban Economy Minister Joaquin Alonso Vazquez told parliament earlier this month that the government expects the economy to shrink by 12% this year.</p><p>For many years, Cuba relied on subsidized oil from Venezuela , which supplied about a third of the island's oil needs. These supplies were halted abruptly at the start of 2026 when Trump ordered airstrikes on neighboring Venezuela and the capture of longtime leader Nicolas Maduro .</p><p>The US president also threatened tariffs on any nation supplying Cuba with oil, prompting Mexico — Cuba's largest supplier — to stop deliveries.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/why-cuba-s-economy-is-collapsing/a-80303624?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/29 04:57</span>
+    </div>
+
+    
+    <p class="title-ja">なぜスーダンはRSFを支援しているとしてエチオピアを非難しているのでしょうか?</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/28/why-is-sudan-accusing-ethiopia-of-supporting-the-rsf?traffic_source=rss" target="_blank" rel="noopener">Why is Sudan accusing Ethiopia of supporting the RSF?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>なぜスーダンはRSFを支援しているとしてエチオピアを非難しているのでしょうか?</p><p>スーダンはエチオピアを侵略国家と宣言し、国境を越えたRSF攻撃を助長していると非難した。アディスアベバは疑惑を否定している。アルジャジーラのミカイル・マリク氏は、証拠、競合する地域の利益、そしてより広範な紛争のリスクを調査します。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Why is Sudan accusing Ethiopia of supporting the RSF?</p><p>Sudan has declared Ethiopia an aggressor state, accusing it of facilitating cross-border RSF attacks. Addis Ababa denies the allegations. Al Jazeera’s Mikail Malik examines the evidence, competing regional interests and the risk of a wider conflict.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/28/why-is-sudan-accusing-ethiopia-of-supporting-the-rsf?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/28 19:07</span>
+    </div>
+
+    
+    <p class="title-ja">エジプト：マダ・マスル事件は報道の自由の弾圧を浮き彫りにする</p>
+    <p class="title-en"><a href="https://www.dw.com/en/egypt-mada-masr-case-highlights-press-freedom-crackdown/a-80285705?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Egypt: Mada Masr case highlights press freedom crackdown</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>リナ・アッタラは疲れきっています。エジプトの独立系ニュースポータルのマダ・マスル編集長は、10月27日以来、ニュース編集室の存続と自身の自由のために戦ってきた。「私は重要なことをやろうとしている。弁護士と協力し、チームを団結させ、希望を持ち続けようとしている。でも、私の心の一部は疲れていて、私の一部はこのすべてに対処しなければならないことに憤りを感じている。でも、それがこの仕事を選ぶという人が支払わなければならない代償なのだと思う」とアタラーさんはDWに語った。</p><p>10月27日、カイロの裁判所はアタラに対し300万エジプトポンド（4万8000ユーロ、または5万3300ドル）の罰金を科し、マダ・マスルの閉鎖を命じた。罪状は政府の許可を得ずにニュースウェブサイトを運営したこと。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>2024年の別の訴訟では、ジャーナリストは欠席裁判で懲役1年と罰金200万エジプトポンドの判決を受けた。この場合、当局はまた、「誤った情報」を広めたとして彼女を非難した。</p><p>その間、編集スタッフは仕事を再開しました。 「控訴が受理された瞬間、判決は最終的なものではなく、法的な余地が与えられたと考えました」と彼女は語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Lina Attalah is exhausted. The editor-in-chief of the independent Egyptian news portal Mada Masr has been fighting for the survival of her newsroom and for her own freedom since October 27. "I am trying to do what matters, work with the lawyers, keep the team together, keep the hope. But a part of me is tired, and part of me is angry that we have to deal with all of this. But I guess that is the price one has to pay for choosing to do this job," Attalah told DW.</p><p>On October 27, a court in Cairo fined Attalah 3 million Egyptian pounds (€48,000, or $53,300) and ordered the closure of Mada Masr . The charge: operating a news website without a government license.</p><p>In a separate 2024 case, the journalist was sentenced in absentia to one year in prison and a fine of two million Egyptian pounds. In this case, the authorities also accused her of spreading "misinformation."</p><p>In the meantime, the editorial staff has resumed its work. "We thought the moment the appeal was accepted , the verdict was not final, which gives us legal room," she said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/egypt-mada-masr-case-highlights-press-freedom-crackdown/a-80285705?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-29";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
