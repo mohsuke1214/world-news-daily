@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2026年12月30日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/30 01:44</span>
+    </div>
+
+    
+    <p class="title-ja">ロシアによるウクライナ攻撃で３人死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/29/russian-attack-on-ukraine-kills-three-people?traffic_source=rss" target="_blank" rel="noopener">Russian attack on Ukraine kills three people</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシアによるウクライナ攻撃で３人死亡</p><p>新年の停戦発効前日となる火曜日朝、ロシアがウクライナのザポリージャを攻撃し、少なくとも3人が死亡、4人が負傷した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian attack on Ukraine kills three people</p><p>At least three people were killed and four injured in Russian attacks on Ukraine’s Zaporizhzhia Tuesday morning, a day before a New Year ceasefire is set to take effect.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/29/russian-attack-on-ukraine-kills-three-people?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/30 00:54</span>
+    </div>
+
+    
+    <p class="title-ja">ポーランドのタスク氏、領空侵犯でNATOを分断しようとするロシアの試みを警告</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261229-poland-tusk-warns-russian-attempts-divide-nato-airspace-violations" target="_blank" rel="noopener">Poland's Tusk warns of Russian attempts to divide NATO with airspace violations</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ポーランドのドナルド・トゥスク首相は火曜日、ロシアがEU領空を侵犯した後、異なる外交戦略を追求することでNATO同盟国を分断しようとしていると警告した。ロシアのウラジーミル・プーチン大統領はフィンランド領空侵犯の「責任」を認めたが、ロシアはクリスマスにポーランドに落下した無人機の背後にロシアがあったことを否定し続けている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Polish Prime Minister Donald Tusk warned Tuesday that Moscow was attempting to divide NATO allies by pursuing different diplomatic strategies after violating EU airspace. While Russian President Vladimir Putin has accepted "responsibility" for an airspace incursion in Finland, Moscow continues to deny that it was behind a drone that fell in Poland over Christmas.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261229-poland-tusk-warns-russian-attempts-divide-nato-airspace-violations" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/29 20:19</span>
+    </div>
+
+    
+    <p class="title-ja">教皇、チャウチャウの子犬マックスをバチカンに歓迎</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cq7778nxlre4o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Pope welcomes Chow Chow puppy Max to Vatican</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ローマ法王レオは、チャウチャウの子犬マックスをバチカンに迎え入れた。</p><p>バチカン・ニュースによると、生後6か月のこの赤ちゃんは、匿名を希望した寄付者から法王への贈り物として意図されており、教皇の家庭に保護されているという。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>イタリアのメディアが教皇の車列を移動する犬の写真を撮影した後、この子犬の到着は大きな注目を集めた。</p><p>法王庁のニュースポータルは、マックスの「いくつかの不正確な報道」と本物でない写真を一掃したいと述べ、子犬は法王の個人的なペットではなく、バチカンのペットに対する長年の規則に矛盾しないことを明らかにした。</p><p>1976年に教皇パウロ6世の下で導入された規則により、犬やその他の家畜を使徒宮殿やその他のバチカンの敷地内で飼うことは禁止された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Pope Leo has welcomed a Chow Chow puppy named Max into the Vatican.</p><p>The six-month-old was intended as a gift for the pontiff from a donor who wished to remain anonymous, according to Vatican News, and has been taken into the care of the papal household.</p><p>The puppy's arrival attracted considerable attention after Italian media pictured a dog travelling in the papal motorcade.</p><p>The Holy See's news portal said it wanted to dispel "several inaccurate reports" and inauthentic photographs of Max - clarifying that the puppy was not the Pope's personal pet and did not contradict a longstanding rule against pets at the Vatican.</p><p>Under rules introduced under Pope Paul VI in 1976, dogs and other domestic animals were banned from being kept in the Apostolic Palace or other Vatican properties.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cq7778nxlre4o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/29 15:29</span>
+    </div>
+
+    
+    <p class="title-ja">プーチン大統領、ロシアのミサイルが「意図的ではなかった」事件でフィンランドに侵入したことを認める</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/29/g-s1-161471/russia-finland-missile" target="_blank" rel="noopener">Putin admits Russian missile crossed into Finland in an 'unintentional' incident</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月28日月曜日、モスクワのクレムリンでジャーナリストらに話すロシアのウラジーミル・プーチン大統領。ミハイル・メッツェル/プール・スプートニク・クレムリン、AP経由 キャプションを隠す</p><p>ロシアのウラジーミル・プーチン大統領は月曜日、ロシアの巡航ミサイルが先週フィンランドに侵入したことを認め、これを「意図的ではない」事件と呼んだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>プーチン大統領は、フィンランドのアレクサンダー・スタッブ大統領との電話会談後、記者団に対し、ミサイルが「技術的故障」によりフィンランドに侵入したと述べ、普段は反抗的なロシア指導者としては異例の自白をした。プーチン大統領は、ロシア政府がこの事件を調査し、「将来このような事件が二度と起こらないよう全力を尽くす」と約束した。</p><p>水曜日、フィンランドの戦闘機が森林地帯上空でミサイルを撃墜したこの事件は、大陸におけるロシアの野望に対するヨーロッパの懸念を深めた。フィンランドは数十年にわたる軍事的不同盟を経て、2023年にNATOに加盟した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian President Vladimir Putin speaks to journalists at the Kremlin in Moscow, Monday, Dec. 28, 2026. Mikhail Metzel/Pool Sputnik Kremlin via AP hide caption</p><p>Russia's President Vladimir Putin on Monday confirmed that a Russian cruise missile crossed into Finland last week in what he called an "unintentional" incident.</p><p>Putin spoke to reporters after a phone conversation with Finnish President Alexander Stubb and said the missile crossed into Finland due to a "technical malfunction" in a rare admission for the usually defiant Russian leader. Putin promised that Moscow will investigate the incident and "will do everything in our power to ensure that such incidents do not happen again in the future."</p><p>Finnish fighter jets shot down the missile over a forested area on Wednesday in an incident that deepened European fears about Moscow's ambitions on the continent. Finland joined NATO in 2023 after decades of military nonalignment.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/29/g-s1-161471/russia-finland-missile" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/30 02:04</span>
+    </div>
+
+    
+    <p class="title-ja">ガザ: 反抗的な行為の中でも喜びを抱き続ける</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261229-gaza-holding-on-to-joy-in-an-act-of-defiance" target="_blank" rel="noopener">Gaza: Holding on to joy in an act of defiance</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>戦争で日常生活が破壊されたガザでは、喜びの瞬間が反抗的な行為になっている。サンタクロースの格好をした男性を追ってガザ市の通りを歩く子どもたちから、大学の卒業式や結婚式まで、パレスチナ人は周囲の惨状にもかかわらず、人生を祝う方法を見つけている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>In Gaza, where the war has devastated daily life, moments of joy have become an act of defiance. From children following a man dressed as Santa Claus through the streets of Gaza City to a university graduation and a wedding, Palestinians are finding ways to celebrate life despite the devastation around them.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261229-gaza-holding-on-to-joy-in-an-act-of-defiance" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/30 01:39</span>
+    </div>
+
+    
+    <p class="title-ja">ガザでイスラエル軍の銃撃でパレスチナ人の10歳少女死亡</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/29/10-year-old-palestinian-girl-killed-by-israeli-gunfire-in-gaza?traffic_source=rss" target="_blank" rel="noopener">10-year-old Palestinian girl killed by Israeli gunfire in Gaza</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ガザでイスラエル軍の銃撃でパレスチナ人の10歳少女死亡</p><p>ガザ北部で10歳のパレスチナ人少女ラワン・アルマルナフさんがイスラエル軍の銃撃により死亡した。彼女の死は、2025年10月の停戦発効以来、少なくとも387人のパレスチナ人の子供が殺害されたとユニセフが報告している中で行われた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>10-year-old Palestinian girl killed by Israeli gunfire in Gaza</p><p>A 10-year-old Palestinian girl, Rawan al-Marnakh, has been killed by Israeli gunfire in northern Gaza. Her death comes as UNICEF reports at least 387 Palestinian children have been killed since the ceasefire took effect in October 2025.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/29/10-year-old-palestinian-girl-killed-by-israeli-gunfire-in-gaza?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/29 15:57</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル・ハマス戦争によるパレスチナ人の死者数が7万5000人に達した</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/29/nx-s1-6095016/palestinian-death-toll-gaza" target="_blank" rel="noopener">Palestinian death toll from the Israel-Hamas war has reached 75,000</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月27日日曜日、ガザ市北部ジャバリヤのイスラエル・ハマス戦争で被害を受けた建物の間に沈む夕日。アブデル・カリーム・ハナ/AP キャプションを隠す</p><p>ガザ地区デイル・アルバラ－脆弱な停戦にもかかわらずガディ・アイゼンコット首相の新イスラエル政権下でイスラエルの軍事作戦が続いている中、ガザ保健省は月曜日、イスラエル・ハマス戦争によるパレスチナ人の死者数が7万5000人に達したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>イスラエルは、脅威となるハマスや他の武装勢力を標的にしており、時折の攻撃を含む停戦違反には対応していると述べた。</p><p>戦争は2023年10月7日のハマス主導のイスラエル南部攻撃で始まり、約1,200人が死亡、251人が人質となった。これはイスラエル国内で史上最悪の攻撃となった。</p><p>保健省によると、2025年10月に停戦が発効し、それ以来ガザでは1,850人のパレスチナ人が殺害された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The sun sets between buildings damaged during the Israel-Hamas war in Jabaliya, north of Gaza City, Sunday, Dec. 27, 2026. Abdel Kareem Hana/AP hide caption</p><p>DEIR AL-BALAH, Gaza Strip — The Palestinian death toll from the Israel-Hamas war has reached 75,000, Gaza's Health Ministry said Monday, as Israeli military operations continue under the new Israeli government of Prime Minister Gadi Eisenkot despite a fragile ceasefire.</p><p>Israel says that it's targeting Hamas and other militants who pose a threat and responding to ceasefire violations that include occasional attacks.</p><p>The war began with the Hamas-led attack on southern Israel on Oct. 7, 2023, which killed around 1,200 people and in which 251 others were taken hostage. It was the deadliest attack inside Israel in the country's history.</p><p>A ceasefire took effect in October 2025, and 1,850 Palestinians have been killed in Gaza since then, according to the health ministry.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/29/nx-s1-6095016/palestinian-death-toll-gaza" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/28 19:14</span>
+    </div>
+
+    
+    <p class="title-ja">クルド人の利益は中東全域で解消されつつあるのでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/are-kurdish-gains-unraveling-across-the-middle-east/a-80073867?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Are Kurdish gains unraveling across the Middle East?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026 年はクルド人にとって困難な年となりました。シリアでは、シリア内戦中の 2012 年に出現した事実上のクルド人の自治制度が終焉を迎えました。</p><p>イラクでは、バグダッドの中央政府が半自治地域への圧力を強める中、クルド主要政党間の内紛が続いている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トルコでは、昨年解散の決定を発表したクルディスタン労働者党（PKK）との数十年にわたる紛争を終結させる取り組みが進められている。しかし、武装解除プロセスは依然として不完全であり、このグループは依然としてトルコ、米国、欧州連合などによってテロ組織として分類されている。</p><p>文化的認知の向上や少数派としての政治的権利など、他の側面も未解決のままです。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The year 2026 has been a difficult one for Kurds . In Syria, the de facto Kurdish system of self-rule which had emerged in 2012 during the Syrian civil war came to an end .</p><p>In Iraq, infighting among the leading Kurdish parties continues as the central government in Baghdad increases pressure on the semi-autonomous region.</p><p>In Turkey, efforts are underway to end the decades-long conflict with the Kurdistan Workers' Party ( PKK ), which announced its decision to dissolve last year. However, the disarmament process remains incomplete and the group is still classified as a terrorist organization by Turkey, the United States and the European Union, among others.</p><p>Other aspects such as greater cultural recognition and political rights as a minority remain unresolved.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/are-kurdish-gains-unraveling-across-the-middle-east/a-80073867?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/30 00:51</span>
+    </div>
+
+    
+    <p class="title-ja">ハシナさんはバングラデシュへの入国を試みて何を達成したのでしょうか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/what-did-hasina-achieve-by-trying-to-enter-bangladesh/a-80315739?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">What did Hasina achieve by trying to enter Bangladesh?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>バングラデシュの追放されたシェイク・ハシナ首相は月曜日、故国への入国を阻止される前にベナポールとペトラポールの国境のインド側に到着した。</p><p>2024 年 8 月に学生主導の大規模蜂起によって彼女が権力の座から追放された後、ハシナさんはインドに逃亡しました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼女は暴動中に致命的な弾圧を命令したことを繰り返し否定しており、国連の報告書では最大1,400人が死亡した可能性があると推定されている。その後、彼女はバングラデシュで欠席裁判で死刑判決を受けた。</p><p>「ここは私の国です。私の父が国を解放したのです。実際、当局、違法な当局が私を行くことを許可しませんでした」と彼女は試みが失敗した後、月曜日に記者団に語った。</p><p>ハシナさんは再挑戦したい意向を示したが、息子さんは後に記者団に対し、バングラデシュに新政府が誕生するまで待たなければならないかもしれないと語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Bangladesh 's ousted Prime Minister Sheikh Hasina reached the Indian side of the Benapole-Petrapole border on Monday before being prevented from crossing into her homeland .</p><p>After a student-led mass uprising ousted her from power in August 2024, Hasina fled to India .</p><p>She has repeatedly denied ordering a deadly crackdown during the uprising, which a UN report estimates may have killed up to 1,400 people. She was subsequently sentenced to death in absentia in Bangladesh.</p><p>"This is my country. My father liberated the country. Now, the authority, the illegal authority actually, they didn't allow me to go," she told reporters on Monday after her failed attempt.</p><p>Hasina indicated a desire to try again, but her son later told reporters that this may have to wait until there is a new government in Bangladesh.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/what-did-hasina-achieve-by-trying-to-enter-bangladesh/a-80315739?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/29 21:24</span>
+    </div>
+
+    
+    <p class="title-ja">ハシナ氏の復帰失敗がインドにジレンマをもたらす</p>
+    <p class="title-en"><a href="https://www.dw.com/en/hasina-s-failed-return-poses-a-dilemma-for-india/a-80312937?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Hasina's failed return poses a dilemma for India</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>バングラデシュ元首相シェイク・ハシナの祖国復帰の失敗は、すでに問題を抱えていたインドとバングラデシュの二国間関係の緊張をさらに高め、関係修復に向けた両国政府の取り組みを複雑にしている。</p><p>ハシナさんは、2024年に学生らによる死者数を出した暴動を受けて政府が崩壊した後、インドに逃亡していた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>バングラデシュの法廷は2025年11月、人道に対する罪で欠席裁判で彼女に死刑判決を下したが、彼女は容疑を否認している。</p><p>バングラデシュ外務省は火曜日、ハシナ氏のベナポール・ペトラポール国境のインド側への登場はニューデリーによって促進された可能性があると述べた。</p><p>同省は声明で「インド側当局による促進の程度を含め、この慎重に演出されたイベントをめぐる状況はバングラデシュにとって重大な懸念事項である」と述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Former Bangladeshi Prime Minister Sheikh Hasina's failed return to her homeland has added to tensions in already fraught bilateral relations between India and Bangladesh, complicating both governments' efforts to repair ties .</p><p>Hasina had fled to India after her government was toppled following a deadly student-led uprising in 2024.</p><p>A Bangladeshi tribunal sentenced her to death in absentia in November 2025 for crimes against humanity, charges she denies.</p><p>Bangladesh 's Foreign Ministry said on Tuesday that Hasina's appearance on the Indian side of the Benapole-Petrapole border may have been facilitated by New Delhi.</p><p>"The circumstances surrounding this carefully staged event, including the extent of facilitation by the authorities on the Indian side, are a matter of grave concern to Bangladesh," the ministry said in a statement.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/hasina-s-failed-return-poses-a-dilemma-for-india/a-80312937?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/29 19:00</span>
+    </div>
+
+    
+    <p class="title-ja">米国の輸出管理法案に関するレトリックにもかかわらず、中国は関係を優先する可能性がある</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/29/nx-s1-6093912/china-us-export-control-response" target="_blank" rel="noopener">China may prioritize relationship despite rhetoric on U.S. export-control bills</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年12月28日月曜日、中国・北京で肖像画を撮る元駐米中国大使、崔天凱氏。アンドレア・ヴェルデリ/NPR キャプションを隠す</p><p>北京 - 中国政府は、AIに使用される先端半導体から中国を切り離す米国法の可決を攻撃し、これは米国の「技術覇権」を維持するためのものであると称し、「断固たる対抗措置」を約束した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>報復措置は、中国と米国が最近2027年7月まで延長した貿易停戦や、今年前例のない4回の米中首脳会談をめぐる二国間関係の安定化の進展を危うくする可能性がある。</p><p>しかし、中国の最も長く駐米特使を務めた同氏は、これまでの貿易戦争における関税の激化とは対照的に、中国は関係全体を揺るがすことを回避する可能性があると示唆している。</p><p>「もちろん、他人が私たちの利益を傷つけた場合、私たちは反撃しなければなりません。そしてこれが互恵性の本当の意味ですよね？」元大使の崔天凱氏はNPRとのインタビューで語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Former Chinese Ambassador to the United States of America Cui Tiankai poses for a portrait in Beijing, China on Monday, December 28th, 2026. Andrea Verdelli/NPR hide caption</p><p>BEIJING — China's government assailed the passage of a U.S. law that cuts it off from advanced semiconductors used in AI, calling it a bid to maintain U.S. "tech hegemony," and promising "resolute countermeasures."</p><p>Retaliation could jeopardize a trade truce recently extended by Beijing and Washington until July of 2027, and progress made in stabilizing bilateral ties over an unprecedented four U.S.-China leadership summits this year.</p><p>But China's longest-serving envoy to the U.S. suggests that, in contrast to previous rounds of escalatory tariffs in the trade war, Beijing may avoid rocking the overall relationship.</p><p>"Of course, if others hurt our interests, we have to fight back. And this is the true meaning of reciprocity, right?" says former ambassador Cui Tiankai in an interview with NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/29/nx-s1-6093912/china-us-export-control-response" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/29 09:02</span>
+    </div>
+
+    
+    <p class="title-ja">ハシナ氏の帰国失敗でバングラデシュに対するインドの賭けが試される</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c68jj8vmkvpko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Hasina's foiled homecoming tests India's gamble on Bangladesh</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ダッカとの関係がリセットされる兆しが一時的に見えた矢先に、シェイク・ハシナ氏の劇的な帰国の試みが計画を狂わせる危険にさらされている。</p><p>追放された首相は月曜日に国境を越えることはできなかったが、引き渡しと責任の問題であった可能性のある問題を、再びインドを中心に据えた政治的見世物に変えることに成功した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>インドのペトラポール国境検問所に立ったハシナさんは記者団に二度にわたり「なぜ自分の国への入国が許されないのか」と要求した。</p><p>79歳の彼女は、学生主導の反乱で15年間の統治が終わり、2024年8月にインドに亡命したが、渡米の試みが失敗したためインド側に戻った。</p><p>しかし、彼女は自分の主張をしっかりと主張していました。彼女の息子、サジーブ・ワゼドさんはその後ロイターに対し、バングラデシュ政府が交代するまでは外部からの新たな試みはありそうにないと語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Just when there were tentative signs of a reset with Dhaka, Sheikh Hasina's dramatic attempt to return home has threatened to derail it.</p><p>The ousted prime minister failed to cross the border on Monday, but managed to turn what might have been a question of extradition and accountability into a political spectacle - with India, once again, at its centre.</p><p>Standing at the Petrapole border crossing in India, Hasina spoke to reporters twice, demanding: "Why can I not be allowed to enter my own country?"</p><p>The 79-year-old, who fled to India in August 2024 after a student-led uprising ended her 15-year rule, returned to the Indian side after the attempted crossing failed.</p><p>But she had made her point. Her son, Sajeeb Wazed, subsequently told Reuters that another attempt was unlikely , external until Bangladesh's government changed.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c68jj8vmkvpko?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/30 02:10</span>
+    </div>
+
+    
+    <p class="title-ja">米国によるハバナ攻撃：何が攻撃を引き起こしたのか、なぜ今なのか？</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261229-us-strikes-on-havana-what-prompted-the-attack-and-why-now" target="_blank" rel="noopener">US strikes on Havana: What prompted the attack and why now?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>月曜日、キューバの軍事施設を攻撃した数時間後、ドナルド・トランプ米大統領は、キューバの指導者らが高性能兵器を開発しており、この国が米国の敵対者によるスパイ活動の拠点になっていたと主張した。民主党がドナルド・トランプ大統領の論理的根拠に異議を唱え、米国の同盟国が自制を求める中、ホワイトハウスは火曜日、キューバが十分に深刻な脅威をもたらしているという証拠を提出するよう新たな圧力に直面した。さらに詳しくは、FRANCE 24 のシャロン ガフニー氏と、オーロラ マクロ ストラテジーズの創設パートナーであるダニエル ランズバーグ ロドリゲス氏が加わります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hours ⁠after striking military facilities ​in Cuba on Monday, US President Donald Trump alleged the island's leaders had been developing sophisticated weapons and the country had been a base for espionage activities ​by US adversaries. The White House faced new pressure on Tuesday to provide evidence that Cuba ​posed a threat serious enough, as Democrats challenged President Donald Trump's rationale and American allies called for restraint. For more, FRANCE 24's Sharon Gaffney is joined by Daniel Lansberg-Rodriguez, Founding partner of Aurora Macro Strategies.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261229-us-strikes-on-havana-what-prompted-the-attack-and-why-now" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/30 02:04</span>
+    </div>
+
+    
+    <p class="title-ja">なぜトランプ大統領はキューバがBlack Lives Matterに資金を提供していると非難したのか?</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/29/why-has-trump-accused-cuba-of-funding-black-lives-matter?traffic_source=rss" target="_blank" rel="noopener">Why has Trump accused Cuba of funding Black Lives Matter?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は、ミネソタ州での暴動や黒人の命は大切だという抗議活動にキューバが資金を提供していると非難した。</p><p>米軍がハバナの海軍造船所を爆撃した後の月曜日の演説で、トランプ大統領は、ハバナの「腐敗した共産主義指導者たち」が数十年にわたって「敵を庇い、我が国や世界中の反米運動に資金を提供し、煽動」することに費やしたと非難した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>「これは何千マイルも離れた遠いところにある、または理論上の危険ではありませんでした」と彼は付け加えた。</p><p>彼の発言は、米国における公民権団体を共産主義者や外国の影響力（しばしば赤狩りと呼ばれる）に結びつけている冷戦時代の非難を反映している。</p><p>ブラック・ライブズ・マター（BLM）運動は、2013年に17歳のトレイボン・マーティンさんを射殺した男の無罪判決を受けて、パトリス・カラーズさん、アリシア・ガルザさん、オパール・トメティさんという3人の黒人女性によって設立された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>United States President Donald Trump has accused Cuba of funding unrest and Black Lives Matter protests in the state of Minnesota.</p><p>Speaking on Monday, after US forces bombed a naval shipyard in Havana, Trump accused the island’s “corrupt communist leaders” of spending decades “sheltering our enemies, as well as funding and fuelling Anti-american movements in our country and around the world”.</p><p>“This was not some remote or theoretical danger thousands of miles away,” he added.</p><p>His remarks echo Cold War-era accusations linking civil rights groups to communist ⁠⁠⁠⁠and foreign influence, often referred to as the Red Scare, in the US.</p><p>The Black Lives Matter (BLM) movement was founded by three Black women – Patrisse Cullors, Alicia Garza and Opal Tometi – after the acquittal of the man who shot dead 17-year-old Trayvon Martin in 2013.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/29/why-has-trump-accused-cuba-of-funding-black-lives-matter?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/29 23:27</span>
+    </div>
+
+    
+    <p class="title-ja">カリフォルニアのシーク教寺院銃撃で1人死亡、5人負傷</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/c63ee4ne5k4wo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">One dead and five injured after California Sikh temple shooting</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>日曜日に北カリフォルニアのシーク教寺院で銃撃があり、男性１人が死亡、５人が負傷した。</p><p>地元警察は月曜日、銃撃事件は単独の事件だったようで、現時点で銃撃が「反宗教感情によって引き起こされた」ことやシーク教徒コミュニティが意図的に標的にされたことを示すものは何もないと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>サンホアキン郡保安官事務所の広報担当者によると、同日早朝に同じ場所で発生したが警察には報告されていなかったとされる「口論」が銃撃に関連していたかどうか、警官らが捜査しているとのこと。</p><p>容疑者は日曜日に拘留されたが、その後釈放されており、警官らは捜査を続けると述べた。</p><p>銃撃事件は現地時間17時過ぎ（月曜日、グリニッジ標準時01時）に、ストックトンのすぐ南にあるフレンチ・キャンプのマンタイ・ロードにあるグルドワラ・スリ・グル・ハーゴビンド・サーヒブ・ジで発生した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A man has died and five others were injured after a shooting at a Sikh temple in northern California on Sunday.</p><p>Local police said on Monday that it appeared to have been an isolated incident, and there was currently nothing to indicate the shooting had been "driven by anti-religious sentiment" or that the Sikh community had been intentionally targeted.</p><p>Officers are investigating whether an "altercation" which reportedly occurred earlier in the day at the same location, but was not reported to police, was linked to the shooting, a spokesperson for San Joaquin County's Sheriff Office said.</p><p>A suspect was detained on Sunday but has since been released, and officers said their investigation would continue.</p><p>The shooting occurred shortly after 17:00 local time (01:00 GMT, Monday) at the Gurdwara Sri Guru Hargobind Sahib Ji on Manthey Road in French Camp, just south of Stockton.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/c63ee4ne5k4wo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/29 21:28</span>
+    </div>
+
+    
+    <p class="title-ja">米国のキューバ攻撃は海外にも波紋を広げている。そして、犯罪を抑える科学</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/29/g-s1-161482/up-first-newsletter-trump-cuba-reactions-crime-numbers-ice-doctors-moral-code" target="_blank" rel="noopener">U.S. strikes on Cuba send ripples abroad. And, the science of keeping crime down</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ大統領は昨日、キューバが米国を脅かす兵器を秘密裏に開発していると主張し、ハバナへの攻撃を擁護した。トランプ政権は、キューバが差し迫った脅威をもたらしているという直接的な証拠を何も示さなかった。トランプ大統領は作戦が劇的な成功を収めたと称し、「まだ終わっていない」と警告し、独自のモンロー主義を持ち出して攻撃を正当化した。この教義が 2 世紀にわたってどのように進化してきたかを見てみましょう。</p><p>2026年12月28日月曜日、フロリダ州パームビーチのクラブ「マール・ア・ラーゴ」で演説するマルコ・ルビオ国務長官（左）とピート・ヘグセス国防長官（右）と話すドナルド・トランプ大統領（中央）。アレックス・ブランドン/AP キャプションを隠す</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ハバナでは、ミゲル・ディアス・カネル大統領がアメリカ大使館前に集まった数千人の前で軍服姿でキューバ国旗を振り、反抗的な態度をとった。 「ここでは降伏はない」と彼は宣言した。キューバは米国との国交を断絶し、交渉の見通しは複雑になった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Trump defended his strikes on Havana yesterday , claiming that Cuba had secretly developed weapons capable of threatening the U.S. His administration presented no direct evidence that Cuba posed an imminent threat. Calling the operation a dramatic success and warning that " We're not finished ," Trump invoked his own version of the Monroe Doctrine to justify the attack. Here's how the doctrine has evolved over two centuries.</p><p>President Donald Trump, center, speaks as Secretary of State Marco Rubio, left, and Defense Secretary Pete Hegseth, right, listen at his Mar-a-Lago club, Monday, Dec. 28, 2026, in Palm Beach, Fla. Alex Brandon/AP hide caption</p><p>In Havana, President Miguel Díaz-Canel struck a defiant tone , waving the Cuban flag in military fatigues before thousands outside the U.S. Embassy. "Here there will be no surrender," he declared. Cuba cut diplomatic ties with Washington, complicating prospects for negotiations.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/29/g-s1-161482/up-first-newsletter-trump-cuba-reactions-crime-numbers-ice-doctors-moral-code" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">12/30 01:15</span>
+    </div>
+
+    
+    <p class="title-ja">リビア統一交渉が行き詰まる中、ライバル指導者らが権力獲得を目論む</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news-analysis/2026/12/29/rival-leaders-manoeuvre-for-power-as-libya-unity-talks-falter?traffic_source=rss" target="_blank" rel="noopener">Rival leaders manoeuvre for power as Libya unity talks falter</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>リビアのライバル指導者らは、国際的な統一への動きにもかかわらず、リビアの主要な大国であると自らを位置づけ、衝突の可能性を準備しているようだとアナリストがアルジャジーラに語った。</p><p>サダム・ハフタル氏は、リビア東部に本拠を置く議会が同氏を父ハリファ・ハフタル氏の後継者に任命してから１週間後、月曜日、自称リビア国民軍（ＬＮＡ）の司令官に就任した。一方、12月26日、トリポリに本拠を置くアブドゥル・ハミッド・ドベイバ首相は、北アフリカの国が直接選挙に臨むという保証が得られる場合に限り、辞任する用意があると述べた。しかし、批評家らは、それがリビアの対立する政府を再統一するための合意を維持する方法になる可能性があると主張している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>サダム・ハフタル氏の宣誓は、政治指導者と国際調停者が国の機関の分裂に終止符を打つ権力分与協定を確保しようと奮闘する中、リビア統一をめぐる交渉の微妙な岐路に差し掛かっている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Libya’s rival leaders appear to be positioning themselves to be the primary power in the country, setting them up for a potential clash despite an international push for reunification, analysts have told Al Jazeera.</p><p>Saddam Haftar was sworn in on Monday as commander of the self-styled Libyan National Army (LNA), a week after Libya’s eastern-based parliament appointed him to succeed his father, Khalifa Haftar. Meanwhile, on December 26, Tripoli-based Prime Minister Abdul Hamid Dbeibah said that he was willing to step down but only if he received guarantees that the North African country would go straight to elections. However, critics say that could be a way to hold up any deal to reunify Libya’s rival governments.</p><p>Saddam Haftar’s swearing-in comes at a sensitive juncture in negotiations over Libya’s reunification, as political leaders and international mediators struggle to secure a power-sharing agreement that would bring an end to the division of the country’s institutions.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news-analysis/2026/12/29/rival-leaders-manoeuvre-for-power-as-libya-unity-talks-falter?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/30 00:25</span>
+    </div>
+
+    
+    <p class="title-ja">どのアフリカの物語が世界的な注目を集めるかを誰が決めるのでしょうか?</p>
+    <p class="title-en"><a href="https://www.dw.com/en/who-decides-which-african-stories-gain-global-visibility/a-80313074?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Who decides which African stories gain global visibility?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>一部のアフリカの作家にとって、自分の作品を世界中の読者がアクセスできるようにするというプレッシャーは、必ずしも直接の編集指示によってもたらされるわけではありません。また、馴染みのない読者がどのように反応するかを予想することからも生まれます。</p><p>ガーナの詩人エマニュエル・パパ＝クアンサーは、異なる文化的背景を持つ読者が自分の詩に登場する先住民の精神的信念や文化的言及をどのように解釈するかを時々考えると語る。しかし、作家はアフリカ体験のあらゆる側面を観客に快適なものにすることに責任を感じるべきではないと彼は信じている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ガーナ人作家イヴァナ・アコトワ・オフォリさんは、作家としてのキャリアの初期には主に友人や家族と作品を共有していたので、ガーナ人としてのアイデンティティを薄めるような直接的なプレッシャーは感じなかったと語る。</p><p>しかし、専門出版の分野に移るにつれて、アクセシビリティに関する疑問に直面しました。編集者の最初のフィードバックは主に彼女の原稿の作成に焦点を当てていましたが、その後のコメントでは、一部の読者が彼女の未発表作品の言語に苦労するのではないかという懸念が生じました。</p><p>アコトワ氏はまた、成功した文学トレンドが出版社や作家が市場性があると考えるものに影響を与える可能性があると観察しています。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>For some African writers, pressure to make their work accessible to international audiences does not always come through direct editorial instructions. It can also emerge from anticipating how unfamiliar readers might respond.</p><p>Ghanaian poet Emmanuel Papa-Quansah says he sometimes considers how readers from different cultural backgrounds might interpret the indigenous spiritual beliefs and cultural references in his poetry. But he believes writers should not feel responsible for making every aspect of African experience comfortable for their audiences.</p><p>Ghanaian author Ivana Akotowaa Ofori says she did not experience direct pressure to dilute her Ghanaian identity early in her writing career, when she mainly shared her work with friends and family.</p><p>However, as she moved into professional publishing, she encountered questions about accessibility. While an editor's initial feedback focused largely on developing her manuscript, later comments raised concerns about whether some readers might struggle with the language in one of her unpublished works.</p><p>Akotowaa also observes that successful literary trends can influence what publishers and writers consider marketable.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/who-decides-which-african-stories-gain-global-visibility/a-80313074?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2026-12-30";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
