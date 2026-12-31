@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2027年1月1日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#africa">アフリカ <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">01/01 02:24</span>
+    </div>
+
+    
+    <p class="title-ja">ギリシャでは、伝統的な木造船建造技術を復活させる取り組みが拡大している</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/31/g-s1-126659/greece-wooden-boat-building-fishing" target="_blank" rel="noopener">In Greece, efforts grow to revive the craft of traditional wooden boat-building</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ギリシャのシロス島にあるタルサナス造船所のオーナー、マキス・マブリコスさんは、造船所で修理中の2隻の大型木造船の間に立っています。 NPRのデメトリオス・イオアノウ キャプションを隠す</p><p>シロス島、ギリシャ — アテネからのフェリーがシロス島の首都エルムポリの港に滑り込むと、ONEX ネオリオン造船所が風景を支配します。これらはギリシャで最も古く、最大かつ最も歴史のある商業造船所の 1 つであり、1861 年に操業を開始しました。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼らの影で、木材を叩く鉄のハンマーの鋭い音が、近くにあるはるかに大きな造船所よりも 1 年前に設立されたタルサナス造船所の広場に響き渡ります。そこでは、少数の職人たちが、失われつつある伝統を守り続けようとしている。</p><p>木造船大工一家の 4 代目である 63 歳のマキス・マブリコス氏が経営するこの造船所は、キクラデス諸島最大の木造造船所であり、ギリシャで現在も操業している最古の造船所の 1 つです。しかし、シロス島に残る数少ない木造船建造業者は、新しい船を建造するのではなく、古い船の修復に主に依存している。マブリコスさんは、生計を立てるためにグラスファイバー製のボートにも取り組んでいます。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Makis Mavrikos, the owner of Tarsanas Shipyard in Syros, Greece, stands between two large wooden boats undergoing repairs at the shipyard. Demetrios Ioannou for NPR hide caption</p><p>SYROS, Greece — As the ferry from Athens glides into the port of Ermoupoli, the capital of Syros, the ONEX Neorion shipyards dominate the landscape. They are among the oldest, largest and most historic commercial shipyards in Greece, and started operating in 1861.</p><p>In their shadow, the sharp sound of an iron hammer hitting wood echoes across the open area of the Tarsanas Shipyard — founded one year before the much larger shipyards nearby. There, a small number of craftspeople are trying to keep a disappearing tradition alive.</p><p>Run by 63-year-old Makis Mavrikos, the fourth generation of his family of wooden boat-builders, this is the largest wooden boatyard in the Cyclades island group, and one of the oldest still operating in Greece. But Syros' few remaining wooden boat builders rely mostly on restoring older vessels, not building new ones. Mavrikos also works on fiberglass boats to make ends meet.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/31/g-s1-126659/greece-wooden-boat-building-fishing" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">01/01 01:26</span>
+    </div>
+
+    
+    <p class="title-ja">なぜプーチン大統領はロシアの巡航ミサイルがNATO領域に入ったことを最終的に認めたのか</p>
+    <p class="title-en"><a href="https://www.france24.com/en/europe/20261231-why-putin-finally-admitted-that-a-russian-cruise-missile-entered-nato-territory" target="_blank" rel="noopener">Why Putin finally admitted that a Russian cruise missile entered NATO territory</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシアのウラジーミル・プーチン大統領は今週、ロシアのミサイルがフィンランド領空を越えてNATO領域に入ったことを初めて認めた。プーチン大統領は、フィンランドのアレクサンダー・スタッブ大統領に対し、このわがままなミサイルは「技術的故障」によって引き起こされたと語ったが、後にロシアのジャーナリストらに対し、そのようなミサイルは容易に核弾頭を搭載できると発言したことは、プーチン大統領が複雑なゲームをしていることを示唆している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russian President Vladimir Putin admitted for the first time this week that a Russian missile entered NATO territory by crossing into Finland’s airspace. While he told Finnish President Alexander Stubb that the wayward missile had been caused by a “technical malfunction”, his later remarks to Russian journalists that such a missile could easily carry a nuclear warhead suggest Putin is playing a complicated game.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/europe/20261231-why-putin-finally-admitted-that-a-russian-cruise-missile-entered-nato-territory" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/01 01:05</span>
+    </div>
+
+    
+    <p class="title-ja">ロシアとウクライナ、停戦協定違反で互いを非難、捕虜700人を交換</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/31/russia-ukraine-accuse-each-other-of-truce-breaches-swap-700-prisoners?traffic_source=rss" target="_blank" rel="noopener">Russia, Ukraine accuse each other of truce breaches, swap 700 prisoners</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロシアとウクライナは、新年の停戦違反を相互に非難する中、700人の捕虜を交換した。</p><p>48時間の停戦は木曜日に始まり、米国が仲介した3回の休日停戦のうちの2回目となった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>AP通信（AP通信）によると、米国の調停者らは、戦闘の一時停止と捕虜の釈放が、モスクワとキエフの間の信頼を築き、停滞している戦争終結に向けた交渉を前進させるのに役立つことを期待している。</p><p>ロシア国防省は木曜日、ウクライナ軍が停戦違反を420回行ったと発表したが、前線での戦闘の激しさが低下したことは認めた。</p><p>ウクライナはこの申し立てに対して直ちに反応しなかった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Russia and Ukraine have exchanged 700 prisoners of war amid mutual accusations of violations of a New Year ceasefire.</p><p>The 48-hour truce began Thursday, the second of three holiday ceasefires brokered by the United States.</p><p>US mediators hope the temporary pauses in fighting and the release of prisoners will help build trust between Moscow and Kyiv and advance stalled negotiations to end the war, according to The Associated Press (AP) news agency.</p><p>Russia’s Ministry of Defence said on Thursday that Ukrainian forces had violated the ceasefire 420 times, but acknowledged that the intensity of fighting had decreased along the front line.</p><p>Ukraine did not immediately respond to the allegations.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/31/russia-ukraine-accuse-each-other-of-truce-breaches-swap-700-prisoners?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/31 18:48</span>
+    </div>
+
+    
+    <p class="title-ja">チェコビール禁止？政府はアルコール販売の制限を検討</p>
+    <p class="title-en"><a href="https://www.dw.com/en/ban-on-czech-beer-government-looks-to-restrict-alcohol-sales/a-80321081?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Ban on Czech beer? Government looks to restrict alcohol sales</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>人口約 1,100 万人のチェコ共和国は、世界で最も多くのビールを一人当たり飲んでいます。世界保健機関の2024年の報告書によると、全体的なアルコール摂取量に関しては、チェコ人はジョージアとルーマニアに次ぐ順位となっている。</p><p>チェコ共和国ではビールが特に安いです。店頭でのビール 0.5 リットル (17 オンス) 缶 1 本の価格は 0.50 ユーロ (0.53 ドル) 未満です。さらに、あらゆる形態のアルコールをいつでも簡単に購入できます。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>スーパーマーケットが閉店しても、24時間年中無休で営業しているいわゆる夜の店（チェコ語で「ヴェチェルカ」）では依然としてアルコールが販売されています。チェコ共和国にも普及しているガソリン スタンドでは、毎日 24 時間アルコールを提供しています。これが、西側諸国からのアルコール観光客がこの国とパブのはしごで知られる首都プラハに惹かれる理由の 1 つです。</p><p>この大量の飲酒はチェコ社会に悪影響を及ぼしています。</p><p>「推定では、年間6,000人から7,000人がアルコール関連で死亡している」とアダム・ヴォイテク保健大臣はDWに語った。 「社会への総コストは毎年約25億ユーロです。」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Czech Republic , with a population of nearly 11 million, drinks the most beer per capita worldwide . When it comes to alcohol consumption overall, Czechs rank behind only Georgia and Romania, according to a 2024 report from the World Health Organization .</p><p>Beer is especially cheap in the Czech Republic. One 0.5-Liter (17-ounce) can of beer costs less than €0.50 ($0.53) at a store. Additionally, every form of alcohol is easily purchasable at any time of day.</p><p>When the supermarkets close, so-called evening shops ("Vecerka" in Czech), which are open 24 hours, seven days a week, still sell alcohol. Gas stations, also prevalent in the Czech Republic, also offer alcohol around the clock every day of the week. That's one reason why alcohol tourists from Western nations are drawn to the country and its capital, Prague , known for its pub crawls.</p><p>This massive alcohol consumption has negative effects on Czech society.</p><p>"Estimates suggest that there are 6,000-7,000 alcohol-related deaths annually," Health Minister Adam Vojtech told DW. "The total cost to society is about €2.5 billion every year."</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/ban-on-czech-beer-government-looks-to-restrict-alcohol-sales/a-80321081?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/01 02:06</span>
+    </div>
+
+    
+    <p class="title-ja">2026 年を振り返る: 戦争、選挙、そして今年最大の出来事</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/31/2026-year-in-review-biggest-world-news-stories?traffic_source=rss" target="_blank" rel="noopener">2026 in review: Wars, elections and the year’s biggest stories</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026 年を振り返る: 戦争、選挙、そして今年最大の出来事</p><p>米国のベネズエラ襲撃からキューバ攻撃、イランを巻き込んだ戦争、ガザ地区で進行中の大量虐殺、ウクライナ紛争に至るまで、2026年は大きな地政学的な変化、政治的混乱、人道危機が特徴だった。世界中で今年を形作った瞬間を振り返ります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>2026 in review: Wars, elections and the year’s biggest stories</p><p>From the US raid in Venezuela to its strike on Cuba, the war involving Iran, ongoing genocide in Gaza and the Ukraine conflict, 2026 was marked by major geopolitical shifts, political upheaval and humanitarian crises. A look back at the moments that shaped the year around the world.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/31/2026-year-in-review-biggest-world-news-stories?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/31 23:50</span>
+    </div>
+
+    
+    <p class="title-ja">国連のレバノン任務終了：平和維持軍、約50年ぶりに撤退へ</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261231-un-mandate-in-lebanon-ends-peacekeeing-forces-to-withdraw-after-nearly-50-years" target="_blank" rel="noopener">UN mandate in Lebanon ends: Peacekeeping forces to withdraw after nearly 50 years</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アントニオ・グテーレス国連事務総長は水曜日、国連レバノン暫定軍（UNIFIL）の活動を称賛し、木曜日の任務満了を前に平和維持活動が「数え切れないほどの命を救った」と述べた。 UNIFILには約7,500人の人員がおり、イスラエルとの緩衝材として1978年に配備されたこの部隊には合計72カ国が貢献している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>UN Secretary-General Antonio Guterres praised the work of the United Nations Interim Force in Lebanon (UNIFIL) on Wednesday, saying the peacekeeping mission had "saved countless lives" ahead of its mandate expiration Thursday. UNIFIL has around 7,500 personnel and a total of 72 countries have contributed to the force which was deployed in 1978 to act as a buffer with Israel.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261231-un-mandate-in-lebanon-ends-peacekeeing-forces-to-withdraw-after-nearly-50-years" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/31 20:08</span>
+    </div>
+
+    
+    <p class="title-ja">トルコでツアーバスが衝突、23人死亡、25人負傷</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cxg55q0zp831o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Tour bus crashes in Turkey, killing 23 and injuring 25</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トルコ東部でジョージア行きのツアーバスが凍った山道から逸脱し、斜面から約50メートル転落し、少なくとも23人が死亡、25人が負傷したと当局が発表した。</p><p>警察、救急車、災害サービスのスタッフを含む約250人の救助隊員が救助のために派遣された。 20人が現場で死亡が確認され、さらに3人が病院で死亡した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トルコのムスタファ・イフティ内務大臣は、当局者らは「悲劇的な交通事故の行政調査を実施する」任務を与えられたと認めた。</p><p>レジェプ・タイップ・エルドアン大統領は哀悼の意を表明し、捜査は「細心の注意を払って」行われると付け加えた。</p><p>ケマル・メミオーシュル保健大臣はX番組で、25人が病院で治療を受けており、3人が重体であると述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least 23 people were killed and 25 others injured in eastern Turkey when a tour bus travelling to Georgia veered off an icy mountainous road and plunged some 50m down a slope, authorities said.</p><p>Around 250 rescue workers, including staff from the police, ambulance and disaster services, were dispatched to help. Twenty people were pronounced dead at the scene and three more died in hospital.</p><p>Officials have been assigned to "conduct the administrative investigation into the tragic traffic accident", Turkey's Interior Minister Mustafa ÃiftÃ§i confirmed.</p><p>President Recep Tayyip ErdoÄan expressed his condolences and added the investigation would be carried out "meticulously".</p><p>Twenty-five people are receiving medical attention in hospital, while three are in a critical condition, Health Minister Kemal MemiÅoÄlu said on X.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cxg55q0zp831o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/31 02:31</span>
+    </div>
+
+    
+    <p class="title-ja">干ばつから水が戻りつつあるイラク中央湿地からこんにちは。</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/30/g-s1-160759/iraq-marshes-drought" target="_blank" rel="noopener">Greetings from Iraq's central marshes, where water is returning after drought</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イラクの沼地からこんにちは。チグリス川とユーフラテス川の間にあるこれらの湿地帯は、かつてはエデンの園として知られ、世界最初の文明の一つが誕生しました。</p><p>そして、はい、それらは信じられないほど美しいです。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>私たちはイラクの環境保護活動家、ジャシム・アル・アサディについての話をするため、ボート（シュメール人が4,000年前に使っていたのと同じ細長いデザイン）で周遊してきた。彼自身も自然の力であり、数十年前にサダム・フセインによって干拓された湿地を生き返らせることに貢献した。</p><p>5年間続いた干ばつを経て、今では水が戻りつつあり、家族や水牛も戻り始めている。観光客も戻りつつある！渡り鳥や地元の魚はさらに時間がかかります。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Hello from the Iraqi marshes. These marshlands between the Tigris and Euphrates Rivers were once known as the Garden of Eden and were home to one of the world's first civilizations.</p><p>And yes, they are deliriously beautiful.</p><p>We have been going around by boat — the same long, narrow design the Sumerians used 4,000 years ago — for a story on an Iraqi environmentalist , Jassim al-Asadi, who is a force of nature himself and helped bring the marshes back to life after they were drained decades ago by Saddam Hussein.</p><p>After five years of drought, water is returning now, and families and their water buffalo have started to return as well. Even the tourists are returning! The migratory birds and local fish will take longer.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/30/g-s1-160759/iraq-marshes-drought" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">01/01 01:41</span>
+    </div>
+
+    
+    <p class="title-ja">インド・カシミール：雪崩で65人死亡、デモ参加者らが避難要求</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261231-indian-kashmir-protester-demand-evacuation-after-avalanche-kills-65" target="_blank" rel="noopener">Indian Kashmir: Protesters demand evacuation after avalanche kills 65</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>雪崩が山岳地帯の村を埋め、少なくとも65人が死亡し、他の人が深い雪の下に閉じ込められた恐れがあることを受けて、人里離れたグレズ渓谷の住民は木曜日、シュリーナガルで抗議活動を行い、当局に救助活動を加速するよう求めた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Residents of the remote Gurez Valley staged a protest in Srinagar on Thursday, urging authorities to speed up rescue efforts after an avalanche buried a village in the mountainous region, killing at least 65 people and leaving others feared trapped beneath deep snow.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261231-indian-kashmir-protester-demand-evacuation-after-avalanche-kills-65" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">12/31 22:29</span>
+    </div>
+
+    
+    <p class="title-ja">カシミールの村が雪崩で埋まり、少なくとも31人が死亡、数十人が行方不明</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cwlyy8dexke3o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">At least 31 dead and dozens missing after avalanche buries Kashmir village</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インド統治下のカシミール地方の人里離れた村で大規模な雪崩が発生し、少なくとも31人が死亡、さらに25人が行方不明となっていると当局が発表した。</p><p>この雪崩により、風光明媚なグレズ渓谷にあるGGシェイク村の多くの家屋が埋まった。この村はインドとパキスタンの統治下にあるカシミール地方を隔てる統制線に近い人気の観光地である。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>地元警察は、「非常に厳しい天候」にも関わらず、捜索、救助、救援活動が継続されていると述べた。児童1人は救急隊員によって生きて救出された。</p><p>ナレンドラ・モディ首相は哀悼の意を表明し、犠牲者の家族への経済的援助を発表した。</p><p>同地域のオマル・アブドラ首相は、災害の全規模はまだ解明されていないが、初期の兆候は死者数が約60人に達する可能性を示唆していると述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>At least 31 people have died and 25 more are missing after a massive avalanche struck a remote village in Indian-administered Kashmir, officials say.</p><p>The avalanche buried a number of homes in GG Sheikh village in the scenic Gurez valley, a popular tourist destination close to the Line of Control separating Indian- and Pakistan-administered Kashmir.</p><p>Local police said search, rescue and relief operations were continuing despite "extremely challenging weather". One child was rescued alive by emergency responders.</p><p>Prime Minister Narendra Modi has expressed his condolences and announced financial assistance for victims' families.</p><p>Omar Abdullah, the region's chief minister, said the full scale of the disaster was yet to be established, but early indications suggested the death toll could reach around 60.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cwlyy8dexke3o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">12/31 22:02</span>
+    </div>
+
+    
+    <p class="title-ja">インドの宇宙スタートアップ企業、商業的に軌道に乗るのに苦戦している</p>
+    <p class="title-en"><a href="https://www.dw.com/en/india-s-space-start-ups-struggle-to-lift-off-commercially/a-80325929?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">India's space start-ups struggle to lift off commercially</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インドの宇宙計画は大きな進歩を遂げたが、その技術的成果を商業的に持続可能な産業に変えることは依然として課題である。</p><p>2023年8月にチャンドラヤーン3号の月面着陸が成功したことで、インドの科学的成果が民間宇宙産業の成長も促進するとの期待が高まった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>あれから 3 年が経ちましたが、その期待はまだ完全には実現していません。</p><p>インド宇宙研究機関（ISRO）の元会長であるS・ソマナス氏は、インドは国内の宇宙産業を強化し、輸入依存を減らし、米国、中国、欧州の既存のプレーヤーと競争するための宇宙関連製品のより大きな市場を創出する必要があると述べた。</p><p>「インドはあらゆる側面からの競争に直面している。その努力は、国内の強力な宇宙産業を発展させ、輸入依存、特に宇宙船への依存を減らすことであるべきだ。また、宇宙製品の使用のための国内市場を開発する必要がある」と同氏はDWに語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>India's space program has made major strides, but turning its technological achievements into a commercially sustainable industry remains a challenge.</p><p>The successful Chandrayaan-3 lunar landing in August 2023 raised expectations that India's scientific achievements would also drive growth in its private space industry.</p><p>Three years on, those expectations have yet to be fully realized.</p><p>S Somanath, former chairman of the Indian Space Research Organization (ISRO), said India must strengthen its domestic space industry , reduce dependence on imports and create a larger market for space-based products to compete with established players in the US, China and Europe.</p><p>"India faces competition from all sides. The endeavor should be to develop a strong domestic space industry and reduce dependence on imports, especially for spacecraft. We also need to develop domestic markets for the use of space products," he told DW.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/india-s-space-start-ups-struggle-to-lift-off-commercially/a-80325929?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/31 20:13</span>
+    </div>
+
+    
+    <p class="title-ja">インド大臣、ヒマラヤ・カシミール地方の雪崩で少なくとも65人が死亡したと発表</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/31/nx-s1-6097252/india-65-people-killed-avalanche-himalayan-kashmir" target="_blank" rel="noopener">India minister says at least 65 people have been killed in an avalanche in Himalayan Kashmir</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年9月16日、インド統治下のカシミールの山間部グレズ渓谷にあるGGシェイク村の眺め。イシュティヤク・ラソール/AP キャプションを隠す</p><p>インド・スリナガル－インド支配下のカシミール地方で人里離れた村が雪崩により埋没し、少なくとも65人が死亡したとインド大臣が木曜発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ジテンドラ・シン科学技術・地球科学大臣は記者団に対し、悪天候のため遺体の回収は困難であることが判明したと語った。</p><p>カシミール州のオマル・アブドラ首相は、ヒマラヤ地方で数日間大雪が降った後、山岳地帯のグレズ渓谷にあるGGシェイク村を雪崩が襲ったと述べた。</p><p>アブドラさんの事務所は雪崩がいつ発生したかは明らかにしていないが、救助チームがその地域に派遣され救援活動を調整していると述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A view of GG Sheikh village in the mountainous Gurez Valley in Indian controlled Kashmir, Sept. 16, 2026. Ishtiyaq Rasool/AP hide caption</p><p>SRINAGAR, India — At least 65 people were killed after an avalanche buried a remote village in Indian-controlled Kashmir, an Indian minister said Thursday.</p><p>Jitendra Singh, the minister of science and technology and earth sciences, told reporters that recovering the bodies had proved challenging due to bad weather conditions.</p><p>Kashmir Chief Minister Omar Abdullah said the avalanche struck GG Sheikh village in the mountainous Gurez Valley following days of heavy snowfall in the Himalayan region.</p><p>Abdullah's office did not say when the avalanche occurred but said rescue teams had been dispatched to the area and were coordinating relief efforts.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/31/nx-s1-6097252/india-65-people-killed-avalanche-himalayan-kashmir" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/01 01:58</span>
+    </div>
+
+    
+    <p class="title-ja">マルティネリ元パナマ大統領、マネーロンダリング罪で懲役10年</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2026/12/31/ex-panama-president-martinelli-sentenced-to-10-years-for-money-laundering?traffic_source=rss" target="_blank" rel="noopener">Ex-Panama president Martinelli sentenced to 10 years for money laundering</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>パナマのリカルド・マルティネッリ元大統領は、ブラジルの建設大手オーデブレヒトが関与した贈収賄計画の一環として資金洗浄を行った罪で懲役10年の判決を受けた。</p><p>水曜日の発表によると、パナマの裁判所はこの判決を下し、元大臣4人を含む他の10人にも判決が下された。懲役刑は53カ月から128カ月で、マルティネリ被告には1120万ドルの罰金も言い渡された。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>判決にもかかわらず、2009年から2014年までパナマ代表を率いた74歳のマルティネッリ氏は、2025年にコロンビアで亡命を申請した後、直接就任することはないと予想されていた。</p><p>同氏はこの事件で無罪を主張しており、この事件は、多額の賄賂を通じてラテンアメリカ全土で儲かる公共インフラプロジェクトを勝ち取るというオーデブレヒト氏の認めたキャンペーンに関連したいくつかの事件のうちの1つである。パナマ以外でも、ペルー、グアテマラ、エクアドルでも同社に関連した犯罪捜査が行われている。</p><p>パナマでの訴訟は、2010年から2019年にかけて建設プロジェクトを確保するためにオーデブレヒト氏が支払った推定5,900万ドルの支払いに焦点を当てていた。検察当局は、マルティネリ氏も賄賂を受け取った者の中に含まれていたと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Panama’s former President Ricardo Martinelli has been sentenced to 10 years in prison for money laundering as part of a bribery scheme involving Brazilian construction giant Odebrecht.</p><p>A Panamanian court issued the ruling, according to an announcement on Wednesday, with 10 others also sentenced, including four former ministers. The prison terms ranged from 53 to 128 months, with Martinelli also handed an $11.2m fine.</p><p>Despite the sentence, 74-year-old Martinelli, who led Panama from 2009 to 2014, was not expected to serve any time in person after claiming asylum in Colombia in 2025.</p><p>He has maintained his innocence in the case, one of several related to Odebrecht’s admitted campaign to win lucrative public infrastructure projects across Latin America through hefty bribes. Beyond Panama, criminal probes related to the company have also taken place in Peru, Guatemala and Ecuador.</p><p>The case in Panama focused on an estimated $59m in payments Odebrecht made to secure construction projects from 2010 to 2019. Prosecutors said that Martinelli was among those who received bribes.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2026/12/31/ex-panama-president-martinelli-sentenced-to-10-years-for-money-laundering?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/01 00:46</span>
+    </div>
+
+    
+    <p class="title-ja">米空爆後、ハバナは不安な静けさ</p>
+    <p class="title-en"><a href="https://www.dw.com/en/after-us-airstrikes-an-uneasy-calm-in-havana/a-80325266?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">After US airstrikes, an uneasy calm in Havana</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ハバナ港の軍事施設に対する米国の空爆から2日後、キューバの首都の生活はほぼ通常に戻った。人々は仕事に出かけたり、カフェに行ったりしており、市場も開いています。何も知らなかったら、何も起こらなかったと思うかもしれません。ハバナの住民は最初のショックを乗り越えたが、緊張は依然として残っている。</p><p>セントロ・ハバナのルビス・ゴンザレスさんは「爆弾がまた落ちてくるかわからないので怖い」と話す。彼女は国営企業で清掃員として働いています。 「ちょうど市場を歩いていたところ、みんながまさにそのことについて話していたんです。今頃飛行機が飛んできて、ここに爆弾を落として私たちを直撃したらどうなるのでしょう？」彼女は月曜日以来、安らかに眠ることができていないと言います。 「我々は年末を楽しんでいるはずだが、もし彼ら（アメリカ人）がその機会を利用して再び我々を攻撃してきたらどうするだろうか？」</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Two days after the US airstrike on a military compound in the Port of Havana , life in Cuba's capital is largely back to normal. People are going to work, heading to cafes, and the markets are open. If you didn't know any better, you might think nothing had happened. Havana's residents have gotten over the initial shock, but the tension remains.</p><p>"I'm afraid because you don't know if bombs will fall again," says Lubis Gonzalez from Centro Habana. She works as a cleaner at a state-owned company. "I just walked through the market, and everyone was talking about exactly that: What if a plane flies by now and drops a bomb here and hits us?" She says she hasn't been able to sleep peacefully since Monday. "We're supposed to be enjoying the end of the year, but what if they [the Americans] take advantage of the opportunity and attack us again?"</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/after-us-airstrikes-an-uneasy-calm-in-havana/a-80325266?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">12/31 23:52</span>
+    </div>
+
+    
+    <p class="title-ja">米諜報機関、トランプ大統領のキューバ攻撃正当化に矛盾</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261231-us-intelligence-contradicts-trump-s-justification-for-cuba-strikes" target="_blank" rel="noopener">US intelligence contradicts Trump's justification for Cuba strikes</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国情報機関の評価は、キューバ攻撃に対するドナルド・トランプ大統領の正当化と矛盾しているようだ。ハバナの軍事施設への早朝の攻撃を受けて月曜日、トランプ大統領は記者団に対し、「米国を脅かすミサイルと無人水中攻撃システムを開発する秘密計画」と称するものを破壊するための作戦を命令したと述べた。しかし、米国諜報機関はキューバが米国攻撃を目的としたミサイル開発計画を持っていると結論づけていない。さらなる分析のために、フランス24のエリン・オガンキー氏と元米国外交官で上級顧問のジェニファー・ガビト氏が加わる。コーエングループ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US intelligence assessments appear to contradict President Donald Trump's justification for the strikes on Cuba. Speaking to reporters on Monday, following early-morning strikes on military sites in Havana, Trump said he had ordered the operation to destroy what he described as a covert programme developing missiles and unmanned underwater attack systems” that threatened the United States. However, US intelligence agencies have not concluded that Cuba has a missile development programme intended to attack the US. For more analysis, FRANCE 24's Erin Ogunkeye is joined by Jennifer Gavito, a former US diplomat and senior adviser at the Cohen Group.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261231-us-intelligence-contradicts-trump-s-justification-for-cuba-strikes" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/31 21:23</span>
+    </div>
+
+    
+    <p class="title-ja">カリフォルニアの嵐が新年の計画を混乱させる。そして、エプスタインを捜査する機会を逃した</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/31/g-s1-161838/up-first-newsletter-ukraine-russia-california-storm-jeffrey-epstein-google-hacker" target="_blank" rel="noopener">California storm disrupts New Year's plans. And, missed chances to investigate Epstein</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>強力な冬の嵐がカリフォルニアを襲い、州全体の新年のお祝いが混乱している。火曜日、ベイエリアの一部に約1か月分の雨が降り、地元の道路、住宅、企業が浸水した。</p><p>2026年12月30日水曜日、カリフォルニア州サンアンセルモで嵐の後、店を掃除する人。イーサン・スウォープ/AP キャプションを隠す</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>🎧 サンフランシスコ北部のサンアンセルモのレストランに洪水が押し寄せたとき、客はまだ食事をしていた。 「目を閉じて瞬きすると、通りに水が流れ出ているような感じだった」と店主のフランク・ゴメスさんはKQEDのケリー・オマラ氏に語った。現在、予報官らは南カリフォルニア全土で生命を脅かす可能性のある鉄砲水が発生しており、今夜から金曜日にかけて最大の懸念があると警告している。</p><p>州議会が水曜日に発表した画期的な報告書によると、ニューメキシコ州ジェフリー・エプスタイン氏の牧場での性的虐待と人身売買の報告に対し、当局は繰り返し対応を怠ってきた。 328ページの報告書は、長年にわたる制度上の失敗を明らかにし、抜本的な法改革を勧告している。州司法長官は牧場での犯罪容疑について別途捜査している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A powerful winter storm is pounding California and disrupting New Year's celebrations across the state. Roughly a month's worth of rain fell on parts of the Bay Area Tuesday, flooding local streets , homes and businesses.</p><p>A person cleans up a shop following a storm in San Anselmo, Calif., Wednesday, Dec. 30, 2026. Ethan Swope/AP hide caption</p><p>🎧 Diners were still eating when floodwaters rushed into restaurants in San Anselmo, north of San Francisco. "It was like you close your eyes and you blink, and the water was down the street," store owner Frank Gomez told KQED's Kelly O'Mara. Now, forecasters warn of potentially life-threatening flash flooding across Southern California, with the greatest concern tonight through Friday.</p><p>Authorities repeatedly failed to act on reports of sexual abuse and trafficking at Jeffrey Epstein's New Mexico ranch, according to a landmark report released Wednesday by state lawmakers. The 328-page report lays bare years of institutional failures and recommends sweeping legal reforms. The state's attorney general is separately investigating alleged crimes at the ranch.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/31/g-s1-161838/up-first-newsletter-ukraine-russia-california-storm-jeffrey-epstein-google-hacker" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="africa">アフリカ</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/01 01:12</span>
+    </div>
+
+    
+    <p class="title-ja">アルジャジーラ職員、スーダンの無人機攻撃で死亡した同僚を讃える</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/31/31-12-clip-al-jazeera-cameraman-killed-sudan-drone-strike?traffic_source=rss" target="_blank" rel="noopener">Al Jazeera staff honour colleague killed in Sudan drone strike</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>アルジャジーラ職員、スーダンの無人機攻撃で死亡した同僚を讃える</p><p>アルジャジーラのスタッフは、スーダン東部ゲダレフのホテルへのドローン攻撃で死亡したカメラマンのエルタイブ・ハッサン氏に追悼の意を表した。同ネットワークは彼の殺害を非難し、独立した調査を要求し、スーダンからの報道を続けることを約束した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Al Jazeera staff honour colleague killed in Sudan drone strike</p><p>Al Jazeera staff have paid tribute to cameraman Eltayib Hassan, who was killed in a drone strike on a hotel in Gedaref, eastern Sudan. The network condemned his killing, called for an independent investigation and pledged to continue reporting from Sudan.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2026/12/31/31-12-clip-al-jazeera-cameraman-killed-sudan-drone-strike?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">01/01 00:07</span>
+    </div>
+
+    
+    <p class="title-ja">セネガルの味が年末のお菓子にひねりを加える</p>
+    <p class="title-en"><a href="https://www.france24.com/en/video/20261231-senegalese-flavours-bring-a-twist-to-year-end-sweets" target="_blank" rel="noopener">Senegalese flavours bring a twist to year-end sweets</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>今年のお祝いのお菓子にセネガルの味が加わったらどうでしょうか？ブイエ、ビサップ、カシュー ナッツがこの季節の甘いお菓子に取り入れられ、独特の西アフリカの風味をお祝いのテーブルにもたらしています。意欲的な若いパティシエが、セネガル産の材料を取り入れて、伝統的なクリスマス チョコレートやビスケットに地元のアレンジを加えています。彼女の手作りの職人技が注目を集めています。 『FRANCE 24』のアミナトゥ・ディアロ記者が報じた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>What if this year's festive treats came with a taste of Senegal? Bouye, bissap and cashew nuts are finding their way into the season's sweet treats, bringing a distinctive West African flavour to the festive table. An aspiring young pastry chef is putting a local twist on traditional Christmas chocolates and biscuits, incorporating ingredients sourced from Senegal. Her homemade, artisanal creations are attracting growing interest. FRANCE 24's Aminatou Diallo reports.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/video/20261231-senegalese-flavours-bring-a-twist-to-year-end-sweets" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2027-01-01";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
