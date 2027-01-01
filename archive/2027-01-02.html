@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2027年1月2日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#other">その他・国際 <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">01/02 01:50</span>
+    </div>
+
+    
+    <p class="title-ja">ロシアとウクライナ、停戦違反で互いを非難</p>
+    <p class="title-en"><a href="https://www.france24.com/en/russia-ukraine-accuse-each-other-of-ceasefire-violations" target="_blank" rel="noopener">Russia, Ukraine accuse each other of ceasefire violations</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ウクライナとロシアは米国が仲介した新年の停戦に違反しているとして互いに非難しており、脆弱な停戦にさらなる疑念が生じている。キエフは、48時間の停戦発効以来、ロシアの攻撃で民間人6人が死亡したと主張する一方、ロシアは、ウクライナが4,000件以上の違反を犯したと主張している。一時停戦は今週金曜日の夜に期限切れとなる予定だ。フランス24特派員エマニュエル・シャズ氏が最新情報を報じている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Ukraine and Russia have accused each other of violating a US-mediated New Year ceasefire, casting further doubt over the fragile truce. Kyiv says Russian attacks have killed six civilians since the 48-hour ceasefire came into effect, while Moscow claims Ukraine has committed more than 4,000 violations. The temporary truce is due to expire later this Friday evening. France 24 correspondent Emmanuelle Chaze reports the latest.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/russia-ukraine-accuse-each-other-of-ceasefire-violations" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/02 01:14</span>
+    </div>
+
+    
+    <p class="title-ja">ヨーロッパの重要な選挙: 2027 年に何が予想されるか</p>
+    <p class="title-en"><a href="https://www.dw.com/en/europe-s-crucial-elections-what-to-expect-in-2027/a-80282488?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Europe's crucial elections: What to expect in 2027</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>エストニア、フランス、フィンランド、ギリシャ、スロバキア、イタリア、ポーランドはいずれも 2027 年に選挙を実施する予定であり、EU の様相を変える可能性があります。</p><p>これらの選挙は、欧州理事会の国々の代表者を決定することにもなります。それだけでなく、スペインは11月末の選挙後に新政府の樹立を控えており、評議会に新たな代表を派遣するとみられている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>欧州評議会議長のアントニオ・コスタと欧州委員会委員長のウルズラ・フォン・デア・ライエンとともに、この評議会はEU加盟27カ国の国家元首と政府首脳で構成されています。彼らは通常年に4回会合し、EUの政策課題と政治的方向性を定義する。</p><p>ここで、EUが継続的に行っているウクライナ支援の形態と範囲、あるいは1兆ユーロ（1兆600億ドル）を超える次期長期予算の規模とその配分方法など、大きな政治的決定が下される。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Estonia , France, Finland , Greece , Slovakia , Italy, and Poland are all set to hold elections in 2027 — and they could potentially change the face of the EU .</p><p>These elections will also determine who represents the countries on the European Council . Not only that, Spain is expected to send a new representative to the council, as it is about to get a new government following the election in late November.</p><p>Along with the European Council president, Antonio Costa, and the president of the EU Commission, Ursula von der Leyen , the council is made up of the heads of state and government of the 27 EU member countries. They generally meet four times a year to define the EU's policy agenda and political direction.</p><p>This is where the big political decisions are made, such as the form and extent of the EU's ongoing support for Ukraine, or the size of its next long-term budget — more than €1 trillion ($1.06 trillion) — and how it will be distributed.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/europe-s-crucial-elections-what-to-expect-in-2027/a-80282488?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/02 00:21</span>
+    </div>
+
+    
+    <p class="title-ja">「我々の一歩一歩が勝利だ」：スイスのスキーリゾート火災から1年</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmy44k8v3pk1o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">'Every step we take is a victory': One year on from deadly Swiss ski resort fire</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>スイスのバーで起きた火災で41人の若者が死亡、100人以上が生涯を変えるほどの重傷を負った事件から1年が経ったが、正式に責任を問われる人はいない。</p><p>バーの経営者や事件が起きたスキー場の町長ら１７人が過失に関するさまざまな容疑で正式に捜査を受けている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>火災は2026年1月1日午前1時26分に発生した。クランモンタナ中心部の地下バー「ル・コンステレーション」は、新年を祝う100人以上の若者で賑わった。多くは18歳未満でした。</p><p>シャンパンボトルに取り付けられた線香花火が天井に近づきすぎて、頭上の可燃物に引火した。</p><p>インターネット上のビデオでは、音楽が鳴り続ける中、バー全体で炎がなめる様子が映されており、中にいた人々は自分たちが置かれている危険を十分に認識していなかった。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A year after a fire in a Swiss bar killed 41 young people, and left more than 100 with lifelong and life-changing injuries, no-one has been formally held to account.</p><p>Seventeen people, including the owners of the bar and the mayor of the ski resort town where it happened, are being formally investigated for various charges relating to negligence.</p><p>The fire broke out at 01:26 on 1 January 2026. Le Constellation, a basement bar in the heart of Crans-Montana, was packed with more than 100 young people celebrating the new year. Many were under the age of 18.</p><p>Lit sparklers attached to champagne bottles were raised too close to the ceiling, igniting the flammable material overhead.</p><p>Videos online showed flames licking across the bar as the music continued to pump, the people inside not fully realising the danger they were in.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmy44k8v3pk1o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/01 23:57</span>
+    </div>
+
+    
+    <p class="title-ja">オランダ初の花火禁止下でのNYE開催中に混乱が勃発</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2027/1/1/chaos-erupts-during-netherlands-first-nye-under-fireworks-ban?traffic_source=rss" target="_blank" rel="noopener">Chaos erupts during Netherlands’ first NYE under fireworks ban</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>オランダ初の花火禁止下でのNYE開催中に混乱が勃発</p><p>オランダ初の全国的な大晦日花火禁止令に抵抗し、花火で警察を襲撃した人々がロッテルダムで数十人逮捕された。 8月に導入されたこの禁止令は、花火に関連した暴力や祝賀行事中に繰り返される暴動を抑制することを目的としている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Chaos erupts during Netherlands’ first NYE under fireworks ban</p><p>Dozens were arrested in Rotterdam as people defied the Netherlands’ first nationwide New Year’s Eve fireworks ban, attacking police with fireworks. Introduced in August, the ban aims to curb fireworks-related violence and recurring riots during celebrations.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2027/1/1/chaos-erupts-during-netherlands-first-nye-under-fireworks-ban?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/02 02:06</span>
+    </div>
+
+    
+    <p class="title-ja">ヨルダン川西岸でのイスラエル人入植者の襲撃でパレスチナ人の子供２人が負傷</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/news/2027/1/1/two-palestinian-children-injured-during-israeli-settler-attack-in-west-bank?traffic_source=rss" target="_blank" rel="noopener">Two Palestinian children injured during Israeli settler attack in West Bank</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>襲撃と入植者のポグロムが新年に入っても続く中、占領下のヨルダン川西岸ナブルス西側でイスラエル人入植者による攻撃でパレスチナ人の子供２人が負傷した。</p><p>パレスチナ通信社ワファが報じたところによると、パレスチナ赤新月協会（ＰＲＣＳ）は、金曜にイスラエル人入植者から催涙スプレーをかけられ、顔面に負傷を負った５歳と３歳の子供２人を医療チームが治療したと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ワファ氏によると、事件は入植者がアル・タニブ環状交差点でパレスチナ人の車両を攻撃した際に起きた。</p><p>PRCSは、子供2人は治療のため病院に運ばれたと発表した。</p><p>現地のアルジャジーラ記者によると、金曜日の同時刻、武装したイスラエル人入植者がラマッラ西のデリ・カディス村郊外を攻撃した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Two Palestinian children have been injured during an attack by Israeli settlers west of Nablus in the occupied West Bank, as raids and settler pogroms continue into the new year.</p><p>The Palestine Red Crescent Society (PRCS) said its medical teams treated two children, aged five and three, who sustained facial injuries after they were pepper-sprayed by Israeli settlers on Friday, Palestinian news agency Wafa reported.</p><p>The incident took place as settlers attacked Palestinian vehicles at al-Tanib roundabout, Wafa said.</p><p>The PRCS said both children were taken to hospital for treatment.</p><p>At the same time on Friday, armed Israeli settlers attacked the outskirts of the village of Deir Qaddis, west of Ramallah, according to Al Jazeera reporters on the ground.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/news/2027/1/1/two-palestinian-children-injured-during-israeli-settler-attack-in-west-bank?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/02 01:22</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエル軍の攻撃でガザ地区のパレスチナ人18人が死亡、医師と目撃者が発表</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmzxx0gyj8k0o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Israeli attacks kill 18 Palestinians in Gaza, medics and witnesses say</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>医療関係者によると、新年が明けてガザ地区でイスラエルによる空爆と砲撃によりパレスチナ人１８人が死亡した。</p><p>最も致命的な攻撃の一つでは、2027年が始まってから数分後にガザ市の住宅に対するイスラエル軍の砲撃により、子供2人と女性1人を含む一家族7人が死亡したと親族や目撃者が述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>イスラエル軍は、ガザ市アルトゥファ地区、ジャバリア、ザワイダで「テロリスト」に対する攻撃を行ったと発表したが、詳細は明らかにしなかった。</p><p>ガディ・アイゼンコット新首相がガザにおけるハマスの支配を終わらせると宣言して就任して以来、ほぼ毎日イスラエルによる攻撃が続いている。</p><p>パレスチナ保健当局者らによると、数十人のパレスチナ人が殺害され、その中には少なくとも子供８人と女性４人が含まれている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Eighteen Palestinians have been killed by Israeli air strikes and artillery attacks in Gaza as the new year began, according to medical sources.</p><p>In one of the deadliest attacks, seven members of one family, including two children and a woman, were killed by Israeli shelling on a home in Gaza City minutes after 2027 started, relatives and witnesses said.</p><p>The Israeli military said it had carried out strikes against "terrorists" in the al-Tuffah neighbourhood of Gaza City, Jabalia and Zawayda, but did not give details.</p><p>There have been near daily Israeli attacks since new Prime Minister Gadi Eisenkot took office vowing to end Hamas rule in Gaza.</p><p>Dozens of Palestinians have been killed, among them at least eight children and four women, according âto Palestinian health officials.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmzxx0gyj8k0o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">01/01 22:34</span>
+    </div>
+
+    
+    <p class="title-ja">イスラエルによるガザ空爆で子供2人を含む15人死亡、2027年の悲惨な幕開け</p>
+    <p class="title-en"><a href="https://www.france24.com/en/middle-east/20270101-israeli-strikes-in-gaza-kill-15-including-two-children-in-grisly-start-to-2027" target="_blank" rel="noopener">Israeli strikes in Gaza kill 15, including two children, in grisly start to 2027</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ガザの救助隊員らによると、金曜日、イスラエル軍はパレスチナ飛び地全域で、イスラエルのガディ・アイゼンコット首相が先月就任して以来最も死者数の多い攻撃日となり、同じ家族７人を含む十数人を殺害した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Rescue workers in Gaza said Israeli forces killed more than a dozen people across the Palestinian enclave on Friday, including seven members of the same family, in the deadliest day of strikes since the government of Israeli Prime Minister Gadi Eisenkot was sworn in last month.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/middle-east/20270101-israeli-strikes-in-gaza-kill-15-including-two-children-in-grisly-start-to-2027" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/01 15:00</span>
+    </div>
+
+    
+    <p class="title-ja">トルコ：プレッシャーにさらされているLGBTQ+コミュニティは2027年にはさらに悪化すると予想</p>
+    <p class="title-en"><a href="https://www.dw.com/en/turkey-lgbtq-community-under-pressure-expects-worse-in-2027/a-80066324?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Turkey: LGBTQ+ community under pressure expects worse in 2027</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トルコの首都アンカラやイスタンブール、イズミルなどの主要都市では、2026年にゲイのバーやクラブが襲撃された。イベントは禁止され、権利活動家が標的にされ、政府は同性愛を家族への脅威として描くレトリックを強化している。</p><p>カオス GL のケースは、取り締まりの範囲を示しています。 1994 年にアンカラで設立されたこの組織は、トルコで最も古い LGBTQ+ 擁護団体の 1 つです。 9月に警察は同社の事務所を強制捜査し、執行委員会と監査委員会の関係者を逮捕した。そのウェブサイトと多数の X アカウントもブロックされました。ジャーナリストのトゥグバ・テケレク氏と同様に、執行委員会と監査委員会のメンバー7名が結社法違反と「わいせつ行為」の容疑で未決拘留された。 Kaos GLの取締役会メンバー数名が11月中旬に釈放され、その後虐待について報告している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>Kaos GLの編集者オグルカン・オズジェンク氏はDWに対し、今年はLGBTQ+コミュニティに対するプレッシャーが増大しただけでなく、変化もしたと語った。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Tthe Turkish capital Ankara and other major cities such as Istanbul and Izmir have seen raids on gay bars and clubs in 2026. Events have been banned, rights activists have been targeted and the government has stepped up rhetoric that portrays homosexuality as a threat to families.</p><p>The case of Kaos GL illustrates the extent of the crackdown. Founded in Ankara in 1994, the organization is one of the oldest LGBTQ+ advocacy groups in Turkey . In September, police raided its offices and arrested officials from the executive and supervisory boards. Its website and numerous X accounts were also blocked. Seven members of the executive and supervisory boards were placed in pretrial detention, accused of violating the law on associations and for "obscenity," as was the journalist Tugba Tekerek. Several Kaos GL board members were released in mid-November and have since reported about maltreatment.</p><p>Kaos GL editor Ogulcan Ozgenc told DW that this year the pressure on the LGBTQ+ community not only increased but also changed.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/turkey-lgbtq-community-under-pressure-expects-worse-in-2027/a-80066324?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/02 02:37</span>
+    </div>
+
+    
+    <p class="title-ja">カシミールの村民はBBCに対し、雪崩の生存者のために何日もかけて穴を掘ったと語った</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cmx22q790zl6o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Kashmir villagers tell BBC they dug for avalanche survivors for days</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インド統治下のカシミール地方で数十人が死亡した雪崩のニュースが外界に伝わらなかったため、村人たちは雪の中を４日間かけて捜索したと、現場に最初に到着した地元住民がＢＢＣに語った。</p><p>彼らによると、雪崩は12月27日に発生したが、接続が悪く道路が封鎖されていたため、災害のニュースは広まらなかったという。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>その日の夜明け直前、アブドゥル・カユームは地震だと思う音で目を覚ました。 40歳の彼が窓に駆け寄ると、巨大な雪と氷の塊が山腹を、インドとパキスタンが統治するカシミール地方を分断する境界線に近い、絵のように美しいグレズ渓谷にあるハッサンガム村に向かって流れ落ちているのを目にした。</p><p>雪崩が起きた。カユームさんは雪が止むのを待って外に出た。彼は自分の村が最悪の事態をほぼ免れたことを知って安堵した。しかし、わずか 3 km 離れたところに、隣接する GG シェイク村が全力を尽くしました。</p><p>警察は金曜夜、この地域のさまざまな雪崩で72人が死亡し、その中にはGGシェイクでの47人が含まれていると発表した。現在も10人が行方不明となっている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Villagers spent four days searching through the snow as news of the avalanche that killed dozens in Indian-administered Kashmir failed to reach the outside world, locals who were first to reach the scene have told the BBC.</p><p>They say the avalanche struck on 27 December, but poor connectivity and blocked roads prevented news of the disaster from spreading.</p><p>Just before dawn on that day Abdul Qayoom woke up to what he thought was an earthquake. The 40-year-old rushed to the window and saw a huge mass of snow and ice rushing down the mountainside towards his village of Hussangam, in the picturesque Gurez Valley, close to the Line of Control that divides Indian- and Pakistan-administered Kashmir.</p><p>An avalanche had struck. Qayoom waited for the snow to settle before stepping outside. He was relieved to find that his village had largely escaped the worst of it. But just 3km away, the neighbouring GG Sheikh village took its full force .</p><p>Police said on Friday evening that 72 people had been killed in various avalanches across the region, including 47 in GG Sheikh. Ten people are still missing.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cmx22q790zl6o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/02 02:11</span>
+    </div>
+
+    
+    <p class="title-ja">新年の洪水と土砂崩れがインドネシアを襲う</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2027/1/1/new-year-floods-and-landslides-hit-indonesia?traffic_source=rss" target="_blank" rel="noopener">New Year floods and landslides hit Indonesia</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>新年の洪水と土砂崩れがインドネシアを襲う</p><p>洪水と土砂崩れはインドネシアの少なくとも6つの州に影響を及ぼし、中部スラウェシ州では少なくとも5人が死亡した。行方不明者の捜索活動が続いている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>New Year floods and landslides hit Indonesia</p><p>Floods and landslides have affected at least six provinces in Indonesia, with at least five people killed in Central Sulawesi. Rescue operations to find missing people are ongoing.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2027/1/1/new-year-floods-and-landslides-hit-indonesia?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/01 21:00</span>
+    </div>
+
+    
+    <p class="title-ja">日本はレアアースに対する中国の支配を打ち破ることができるのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/can-japan-break-china-s-grip-on-rare-earths/a-80330758?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Can Japan break China's grip on rare earths?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>中国による日本の産業にとって重要な鉱物の輸出規制強化に対応して、日本はレアアースのサプライチェーン開発計画を強化している。</p><p>日本政府は12月25日、東京から南東約1,950キロ（1,211マイル）の南鳥島沖の海底鉱床からレアアースを抽出するため、2027年度に205億円（1億1,930万ユーロ、1億2,580万ドル）の補助金を承認した。その後、鉱物は太平洋の離島で精製されることになります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この支出は、日本が早ければ2031年にも商業生産を開始し、中国からの輸入から撤退することを目指しているため、今後5年間にすでに割り当てられている3,700億円に追加されるものである。</p><p>日本政府の決定は、主に半導体、エレクトロニクス、通信、先端軍事機器に主に使用される金属であるガリウムを大量に輸出するための規制を回避した疑いで、中国が日本企業2社に罰金を科したわずか2日後に下された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Japan is stepping up plans to develop a rare earth supply chain in response to China 's tightening of export controls on minerals that are critical to Japanese industry.</p><p>The Japanese government approved 20.5 billion yen (€119.3 million, $125.8 million) on December 25 for fiscal 2027 to extract rare earth elements from seabed deposits off Minamitorishima, some 1,950 kilometers (1,211 miles) southeast of Tokyo. The minerals would then be refined on the remote Pacific island.</p><p>That spending is in addition to the 370 billion yen already earmarked for the next five years as Japan aims to begin commercial production as early as 2031 and wean the nation off Chinese imports .</p><p>Tokyo's decision came just two days after China fined two Japanese companies for allegedly circumventing regulations to export large amounts of gallium, a metal primarily used in semiconductors, electronics, telecommunications and advanced military equipment .</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/can-japan-break-china-s-grip-on-rare-earths/a-80330758?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">12/31 20:13</span>
+    </div>
+
+    
+    <p class="title-ja">インド大臣、ヒマラヤ・カシミール地方の雪崩で少なくとも65人が死亡したと発表</p>
+    <p class="title-en"><a href="https://www.npr.org/2026/12/31/nx-s1-6097252/india-65-people-killed-avalanche-himalayan-kashmir" target="_blank" rel="noopener">India minister says at least 65 people have been killed in an avalanche in Himalayan Kashmir</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>2026年9月16日、インド統治下のカシミールの山間部グレズ渓谷にあるGGシェイク村の眺め。イシュティヤク・ラソール/AP キャプションを隠す</p><p>インド・スリナガル－インド支配下のカシミール地方の辺境の村が雪崩により埋没し、少なくとも65人が死亡したとインド大臣が木曜日に発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ジテンドラ・シン科学技術・地球科学大臣は記者団に対し、悪天候のため遺体の回収は困難であることが判明したと語った。</p><p>カシミール州のオマル・アブドラ首相は、ヒマラヤ地方で数日間大雪が降った後、山岳地帯のグレズ渓谷にあるGGシェイク村を雪崩が襲ったと述べた。</p><p>アブドラさんの事務所は雪崩がいつ発生したかは明らかにしていないが、救助チームがその地域に派遣され救援活動を調整していると述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A view of GG Sheikh village in the mountainous Gurez Valley in Indian controlled Kashmir, Sept. 16, 2026. Ishtiyaq Rasool/AP hide caption</p><p>SRINAGAR, India — At least 65 people were killed after an avalanche buried a remote village in Indian-controlled Kashmir, an Indian minister said Thursday.</p><p>Jitendra Singh, the minister of science and technology and earth sciences, told reporters that recovering the bodies had proved challenging due to bad weather conditions.</p><p>Kashmir Chief Minister Omar Abdullah said the avalanche struck GG Sheikh village in the mountainous Gurez Valley following days of heavy snowfall in the Himalayan region.</p><p>Abdullah's office did not say when the avalanche occurred but said rescue teams had been dispatched to the area and were coordinating relief efforts.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2026/12/31/nx-s1-6097252/india-65-people-killed-avalanche-himalayan-kashmir" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/02 01:37</span>
+    </div>
+
+    
+    <p class="title-ja">強力な嵐、ロサンゼルス近郊で2度目の竜巻の恐れ</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw622g1xkmn2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Powerful storm threatens second tornado near Los Angeles</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>当局は、新年前に発生した強力な嵐がカリフォルニア南部を襲い続けており、ロサンゼルス地域を二度目の竜巻が襲う可能性があると警告した。</p><p>国立気象局（NWS）は、この地域に上陸することはめったにない別の竜巻が近くのアルタデナを襲った翌日の金曜日、ロサンゼルス郡に竜巻警報を発令した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>水曜日以来、「重大な」気象システムは強風と大雨を組み合わせて鉄砲水や土砂崩れを引き起こし、破壊の痕跡を残している。</p><p>NWSは生命を脅かす状況が発生する可能性があると警告しており、南カリフォルニアの一部地域では金曜夜まで洪水監視が続いている。</p><p>NWSは木曜日、ロサンゼルスの北東約15マイル（24キロ）の都市アルタデナを少なくとも時速120キロ（75マイル）の速度で竜巻が襲ったことを確認した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Officials have warned a second tornado could hit the Los Angeles area as a powerful storm that began before the new year continues to ravage southern California.</p><p>The National Weather Service (NWS) issued a tornado warning for Los Angeles County on Friday, the day after another tornado, which rarely make landfall in the area, tore through nearby Altadena.</p><p>Since Wednesday, the "significant" weather system has left a trail of destruction with a mix of high winds and heavy rain triggering flash floods and mudslides.</p><p>A flood watch remains in effect for parts of southern California through Friday evening, as the NWS warns that life-threatening conditions could develop.</p><p>The NWS confirmed on Thursday that a tornado hit Altadena, a city roughly 15 miles (24 km) northeast of Los Angeles, at a speed of at least 75mph (120km/h).</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw622g1xkmn2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/02 01:00</span>
+    </div>
+
+    
+    <p class="title-ja">フランクリン探検隊の難破船ダイビングが一時停止：謎が意味するもの</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/features/longform/2027/1/1/franklin-expedition-wreck-dives-paused-what-it-means-for-the-mystery?traffic_source=rss" target="_blank" rel="noopener">Franklin expedition wreck dives paused: What it means for the mystery</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>「植物に覆われた木造の難破船に飛び込むことになります」とジョナサン・ムーアは語った。</p><p>「蔓や茂みや木々が生い茂る古い城の廃墟を歩いているようなものです。報道範囲をフィルタリングして、その下にあるものを覗き込む必要があります。」</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>パークス・カナダの上級水中考古学者であるムーア氏は、169 年ぶりにこの船を目撃した一人となった 2014 年 9 月のエレバス号の姿を正確に覚えています。</p><p>カナダの北極圏、クイーン・モード湾の海面下 11 メートル (36 フィート) に、エレバス号の難破船が、探検史上最も悪名高い謎の 1 つの中心に横たわっています。エレバスは、1845 年に失敗したジョン フランクリン卿による北西航路の地図作成のための遠征中に、HMS テラーとともに姿を消しました。 1 年以内に、船はビクトリア海峡の流氷に閉じ込められました。</p><p>1848 年 4 月 22 日、生き残った乗組員はキング ウィリアム島の北西海岸沖で船を放棄し、文明に到達するための最後の努力 400 km (250 マイル) に乗り出しました。 129 人は誰も生きて帰れませんでしたが、彼らに何が起こったのかという謎は、ほぼ 2 世紀経った今でも研究者を北極に引き寄せ続けています。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>“You’re diving into a wooden shipwreck that’s covered with vegetation,” Jonathan Moore said.</p><p>“It’s like walking around the ruins of some old castle, with vines and bushes and trees overgrown. You have to filter out the coverage and peer through to what’s underneath.”</p><p>Moore, a senior underwater archaeologist with Parks Canada, remembers HMS Erebus exactly as it looked in September 2014, when he became one of the first people to lay eyes on the ship in 169 years.</p><p>Eleven metres (36 feet) below the surface of Queen Maud Gulf in the Canadian Arctic, the wreck of the Erebus lies at the centre of one of the most infamous mysteries in the history of exploration. Along with HMS Terror, Erebus vanished during Sir John Franklin’s failed 1845 expedition to chart the Northwest Passage. Within a year, the ships were trapped in pack ice in Victoria Strait.</p><p>On April 22, 1848, the surviving crew abandoned the vessels off the northwest coast of King William Island and set out on a last-ditch, 400km (250-mile) effort to reach civilisation. None of the 129 men made it back alive, and the mystery of what happened to them continues to draw researchers to the Arctic nearly two centuries later.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/features/longform/2027/1/1/franklin-expedition-wreck-dives-paused-what-it-means-for-the-mystery?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">01/02 00:07</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、自動車関税を巡りカナダとの貿易戦争を激化</p>
+    <p class="title-en"><a href="https://www.france24.com/en/trump-escalates-trade-war-with-canada-over-vehicle-tariffs" target="_blank" rel="noopener">Trump escalates trade war with Canada over vehicle tariffs</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国とカナダは、進行中の貿易戦争の新たな激化で新年を迎えています。ドナルド・トランプ大統領はカナダの自動車に対する新たな関税の発動を命令し、マーク・カーニー首相も反撃している。ケイトリン・ブラウンが報告する。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The US and Canada are ringing in the New Year with a fresh escalation in their ongoing trade war. President Donald Trump has ordered a new round of duties on Canadian vehicles, and Prime Minister Mark Carney is firing back. Caitlin Brown reports.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/trump-escalates-trade-war-with-canada-over-vehicle-tariffs" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">01/01 21:23</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領はイランに対する新たな攻撃を検討している。そして、世界が今後 1 年に期待できること</p>
+    <p class="title-en"><a href="https://www.npr.org/2027/01/01/g-s1-162026/up-first-newsletter-trump-iran-east-potomac-park-canada-tariffs-world-changes-2027" target="_blank" rel="noopener">Trump weighs new attacks on Iran. And, what the world can expect for the year ahead</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>トランプ大統領はイランに対する新たな攻撃を検討していると、公に話す権限を持たない米当局者がNPRに語った。トランプ大統領がキューバ空爆を開始してから1週間も経たないうちに、民主党が議会を掌握する数日前に外交努力が行われている。しかし、こうした協議で米国とイラン間のさらなるエスカレーションを阻止できるかどうかについては不確実性が高まっている。</p><p>国家首都計画委員会は昨日、ワシントンDCのイースト・ポトマック公園のトランプ大統領による全面改修を7対4で承認した。このプロジェクトはすぐに着工するわけではないが、この決定により、議会の承認なしにチャンピオンシップレベルのゴルフ施設を建設するというトランプ大統領のビジョンが現実に近づくことになる。行政はコースの一般公開を続けると約束しているが、住民は市営コースや周囲の公園へのアクセスが失われることを懸念している。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>トランプ大統領は大晦日に、米国がカナダから輸入する自動車と自動車部品に対する関税を35％に引き上げると宣言した。同氏はこの行動の開始日を設定しなかった。既存の課税に加え、これらの新たな義務により、国境を越えた自動車サプライヤーと自動車購入者のリスクが高まります。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Trump is weighing new attacks on Iran , a U.S. official not authorized to speak publicly tells NPR. Diplomatic efforts are happening less than a week after Trump launched airstrikes on Cuba and days before Democrats take control of Congress. But there's growing uncertainty over whether these talks can prevent another escalation between the U.S. and Iran.</p><p>The National Capital Planning Commission voted 7-4 yesterday to approve Trump's overhaul of D.C.'s East Potomac Park. Though the project won't break ground immediately, the decision brings Trump's vision for a championship-level golf facility closer to reality — without congressional approval . While the administration promises the course will stay open to the public, residents fear losing access to the municipal course and the surrounding park.</p><p>Trump made a New Year's Eve proclamation that the U.S. will raise tariffs on Canadian-imported vehicles and auto parts to 35%. He did not set a start date for this action. Adding to existing levies, these new duties raise the stakes for cross-border auto suppliers and car buyers.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2027/01/01/g-s1-162026/up-first-newsletter-trump-iran-east-potomac-park-canada-tariffs-world-changes-2027" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="other">その他・国際</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge f24">France 24</span>
+      <span class="story-time">01/01 23:33</span>
+    </div>
+
+    
+    <p class="title-ja">Google の最先端の AI モデルの盗難はどれほど危険なのでしょうか?</p>
+    <p class="title-en"><a href="https://www.france24.com/en/technology/20270101-just-how-dangerous-is-the-theft-of-google-s-most-advanced-ai-models" target="_blank" rel="noopener">Just how dangerous is the theft of Google’s most advanced AI models?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>Googleは火曜日、同社の最も先進的なGemini AIモデル2つに属する「コードのコピー」がハッカーによって盗まれたことを明らかにした。これは急成長を遂げている人工知能分野にとって初めてのことであり、盗難の規模とその潜在的な安全上の影響に関して難しい疑問を引き起こすものである。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Google on Tuesday revealed that “copies of code” belonging to two of its most advanced Gemini AI models had been stolen by hackers. It’s a first for the booming artificial intelligence sector, and one that raises thorny questions over the scale of the theft and its potential security consequences.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.france24.com/en/technology/20270101-just-how-dangerous-is-the-theft-of-google-s-most-advanced-ai-models" target="_blank" rel="noopener">
+      記事全文を読む(France 24) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">01/01 20:50</span>
+    </div>
+
+    
+    <p class="title-ja">教皇、「権力崇拝」が支配する世界に平和と救いを求める</p>
+    <p class="title-en"><a href="https://www.npr.org/2027/01/01/g-s1-162028/pope-new-year-message" target="_blank" rel="noopener">Pope urges peace and salvation for world dominated by 'worship of power'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>教皇レオ14世は、2027年1月1日金曜日、バチカンのサン・ピエトロ大聖堂で、第60回世界平和デーを記念して神の母マリアの厳粛なミサを祝う。アンドリュー・メディキーニ/AP キャプションを隠す</p><p>ローマ - 教皇レオ14世は金曜日、「権力崇拝」と技術進歩への渇望が支配する世界の平和と救済を呼びかけて新年の幕開けを果たした。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>レオは、カトリック教会が世界平和デーとして祝う日を記念して、サン・ピエトロ大聖堂でミサを主宰した。</p><p>レオ氏は説教の中で、今日の世界は「権力の崇拝も技術進歩の加速も決して保証できない」救いの深い必要性を感じていると述べた。</p><p>「それどころか、変化の渦の中で、平和と自由への渇望は増大しており、利益や打算に汚されず、無償で与えられた真実への渇望も高まっている」と同氏は述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Pope Leo XIV celebrates Mass on the Solemnity of Mary, Mother of God, marking the 60th World Day of Peace, in St. Peter's Basilica, at the Vatican, Friday, Jan.1, 2027. Andrew Medichini/AP hide caption</p><p>ROME — Pope Leo XIV opened the new year on Friday by calling for peace and salvation for a world dominated by the "worship of power" and thirst for technological progress.</p><p>Leo presided over Mass in St. Peter's Basilica to mark what the Catholic Church celebrates as the World Day of Peace.</p><p>In his homily, Leo said the world today feels a profound need for salvation "which neither the worship of power nor the acceleration of technological progress can in any way guarantee."</p><p>"On the contrary, amid the whirlwind of change, the thirst for peace and freedom is growing, as is the hunger for what is freely given and true, untainted by interests and calculations," he said.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2027/01/01/g-s1-162028/pope-new-year-message" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2027-01-02";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
