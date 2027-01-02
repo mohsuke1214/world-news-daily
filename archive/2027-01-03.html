@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World News Digest</title>
+<meta name="description" content="世界6メディアの主要ニュースを地域別に毎日19時(JST)自動更新">
+<style>
+  :root {
+    --bg: #0f1115; --card-bg: #171a21; --border: #262b36;
+    --text: #e7e9ee; --text-dim: #9aa1b1; --text-faint: #6f7789;
+    --accent: #4f8dfd;
+    --bbc: #bb1919; --aj: #d18700; --guardian: #0b4f8a;
+    --dw: #008b9a; --f24: #5b48c2; --npr: #b0304d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --card-bg: #ffffff; --border: #e2e4ea;
+      --text: #1a1d24; --text-dim: #4b5464; --text-faint: #808895;
+      --accent: #2563eb;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+      "Noto Sans JP", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.8;
+  }
+  /* ---- archive sidebar ---- */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 232px;
+    background: var(--card-bg); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 22px 14px 30px; z-index: 40;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+  }
+  .sidebar.open { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,0.35); }
+  .side-title {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text-faint); text-transform: uppercase; margin: 0 6px 12px;
+  }
+  .side-home {
+    display: block; padding: 8px 12px; margin: 0 0 16px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 600;
+  }
+  .side-home:hover { border-color: var(--accent); }
+  .side-month {
+    font-size: 0.74rem; color: var(--text-faint); margin: 14px 6px 6px;
+    font-weight: 700;
+  }
+  .date-link {
+    display: block; padding: 7px 12px; margin-bottom: 4px;
+    border-radius: 8px; color: var(--text-dim); font-size: 0.86rem;
+    text-decoration: none; border: 1px solid transparent;
+  }
+  .date-link:hover { color: var(--accent); background: var(--bg); }
+  .date-link.active {
+    color: var(--accent); background: var(--bg);
+    border-color: var(--accent); font-weight: 700;
+  }
+  .side-note { color: var(--text-faint); font-size: 0.78rem; margin: 8px 6px; }
+  #menu-btn {
+    position: fixed; bottom: 18px; left: 18px; z-index: 50;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 1.25rem; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  #side-overlay {
+    display: none; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,0.45);
+  }
+  #side-overlay.show { display: block; }
+  @media (min-width: 1200px) {
+    .sidebar { transform: none; box-shadow: none; }
+    body { padding-left: 232px; }
+    #menu-btn, #side-overlay { display: none !important; }
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 40px 20px 8px; }
+  h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin: 0; }
+  .updated { color: var(--text-faint); font-size: 0.82rem; margin: 10px 0 0; }
+  .toc {
+    max-width: 720px; margin: 0 auto; padding: 14px 20px 4px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: inline-block; padding: 5px 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--card-bg);
+    color: var(--text-dim); font-size: 0.82rem; text-decoration: none;
+    margin-bottom: 10px;
+  }
+  .toc a:hover { color: var(--accent); border-color: var(--accent); }
+  .toc .count { color: var(--text-faint); font-size: 0.75rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 60px; }
+  .region-head {
+    font-size: 1.15rem; font-weight: 700; margin: 34px 0 14px;
+    padding-left: 12px; border-left: 4px solid var(--accent);
+    scroll-margin-top: 70px;
+  }
+  .story {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  .story-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .badge.bbc { background: var(--bbc); }
+  .badge.aj { background: var(--aj); }
+  .badge.guardian { background: var(--guardian); }
+  .badge.dw { background: var(--dw); }
+  .badge.f24 { background: var(--f24); }
+  .badge.npr { background: var(--npr); }
+  .story-time { color: var(--text-faint); font-size: 0.76rem; }
+  .title-ja { font-size: 1.08rem; font-weight: 700; margin: 0 0 3px; line-height: 1.55; }
+  .title-en {
+    font-size: 0.8rem; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5;
+  }
+  .title-en a { color: inherit; text-decoration: none; }
+  .title-en a:hover { color: var(--accent); text-decoration: underline; }
+  .body-ja p { margin: 0 0 10px; color: var(--text-dim); font-size: 0.93rem; }
+  .body-ja p:last-child { margin-bottom: 0; }
+  details { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  summary {
+    cursor: pointer; color: var(--accent); font-size: 0.8rem;
+    list-style: none; user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  details .more-ja p { margin: 10px 0 0; color: var(--text-dim); font-size: 0.93rem; }
+  details .orig-label {
+    margin: 14px 0 0; color: var(--text-faint); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  details .orig p {
+    margin: 8px 0 0; color: var(--text-faint); font-size: 0.84rem; line-height: 1.65;
+  }
+  .read-more { display: inline-block; margin-top: 10px; font-size: 0.8rem; }
+  .read-more a { color: var(--accent); text-decoration: none; }
+  .read-more a:hover { text-decoration: underline; }
+  footer {
+    max-width: 720px; margin: 0 auto; padding: 0 20px 50px;
+    color: var(--text-faint); font-size: 0.78rem; line-height: 1.7;
+  }
+  footer a { color: var(--accent); }
+  .empty-note { color: var(--text-dim); font-size: 0.9rem; padding: 20px; }
+</style>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <p class="side-title">Archive</p>
+  <a class="side-home" href="../index.html">最新のニュース</a>
+  <div id="datelist"><p class="side-note">読み込み中…</p></div>
+</aside>
+<div id="side-overlay"></div>
+<button id="menu-btn" title="過去のニュース">📅</button>
+
+<header>
+  <h1>World News Digest</h1>
+  <p class="subtitle">BBC / Al Jazeera / The Guardian / DW / France 24 / NPR — 地域別・毎日19:00(JST)自動更新</p>
+  <p class="updated">2027年1月3日 版(アーカイブ)</p>
+</header>
+
+
+<nav class="toc">
+  
+  <a href="#europe">欧州・ロシア <span class="count">4</span></a>
+  
+  <a href="#mideast">中東 <span class="count">4</span></a>
+  
+  <a href="#asia">アジア・太平洋 <span class="count">4</span></a>
+  
+  <a href="#americas">米州 <span class="count">4</span></a>
+  
+  <a href="#other">その他・国際 <span class="count">2</span></a>
+  
+</nav>
+
+
+<main>
+  
+  <h2 class="region-head" id="europe">欧州・ロシア</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/02 17:52</span>
+    </div>
+
+    
+    <p class="title-ja">亡命規則から市民権へ: 移民にとってヨーロッパはどう変わったか</p>
+    <p class="title-en"><a href="https://www.dw.com/en/from-asylum-rules-to-citizenship-how-europe-has-changed-for-migrants/a-80218212?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">From asylum rules to citizenship: How Europe has changed for migrants</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>120万人以上がEU諸国に亡命を申請した2015年以来、ヨーロッパ全土で移民の状況は大きく変化した。 2025 年までに、その数は 80 万人強まで減少しました。</p><p>移民政策研究所所長のカミーユ・ル・コズ氏はDWに対し、「入国者数は減少しており、欧州委員会はすぐにこれを戦略に結びつけている」と語った。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ル・コズ氏は、欧州連合にとって「復帰は間違いなく最優先事項だ」と述べた。 「まず、人々が不規則にヨーロッパに到着するのを防ぎたいのです」とル・コズ氏は言う。 "Then you want an asylum system that processes claims faster, followed by a system for returning those who are not granted international protection," she added. 「統合は議論から完全に抜け落ちています。」</p><p>DW は 10 年間のデータを調査し、保護の発見から根を下ろすまで、ヨーロッパ全土で移民と難民の見通しがどのように変化したかを調査しました。</p><p>最も多くの亡命申請を受け付けているEU加盟国であるドイツは、2015年に14万8,000人に保護を認めた。これは第2位のスウェーデンの約4倍で、3万4,500人に庇護を与えている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Across Europe , the migration picture has changed considerably since 2015, when more than 1.2 million people applied for asylum in EU countries. By 2025, that figure had fallen to just over 800,000.</p><p>"There has been a decline in arrivals, and the European Commission has been quick to link this to its strategy," Camille Le Coz, director of the Migration Policy Institute, told DW.</p><p>Le Coz said "return is definitely a top priority" for the European Union . "First, you want to prevent people from arriving in Europe irregularly ," Le Coz said. "Then you want an asylum system that processes claims faster, followed by a system for returning those who are not granted international protection," she added. " Integration is absolutely missing from the debate."</p><p>DW examined a decade of data to explore how the prospects for migrants and refugees have changed across Europe — from finding protection to putting down roots.</p><p>Germany, the EU country that receives the most asylum applications, granted protection to 148,000 people in 2015 — about four times more than Sweden , which was No. 2, offering asylum to 34,500 people.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/from-asylum-rules-to-citizenship-how-europe-has-changed-for-migrants/a-80218212?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/02 15:01</span>
+    </div>
+
+    
+    <p class="title-ja">デビッド・ミリバンド、「本当に責任者がいない」世界にとって「危険な」2027年を警告</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cr8661pglw9go?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">David Miliband warns of 'dangerous' 2027 for world with 'no-one really in charge'</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>デビッド・ミリバンド元外務大臣は、2027年は「危険な生活を強いられる年になりつつある」と述べた。</p><p>金曜日のアメリカ・イスラエルによるイラン攻撃前に収録されたBBCラジオ4のトゥデイ番組のインタビューでミリバンド氏は、「実際に責任を負っている人は誰もいない」「警察官のいない世界は非常に危険な世界だ」と述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同氏は、「最も強力な権力の周りにガードレールがない」場合に起こり得る例として、米国のキューバ攻撃とロシアのウクライナ侵攻を挙げた。</p><p>一方、現在暫定事務総長が率いている国連には「指導者も舵もない」とミリバンド氏は述べた。</p><p>同氏は、この暫定首相のリーダーシップは「早急に埋める」必要がある「空白」の一部であると付け加えた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Former Foreign Secretary David Miliband has said 2027 is "shaping up to be a year of living dangerously".</p><p>Speaking in an interview with BBC Radio 4's Today programme recorded before Friday's US-Israeli strikes on Iran , Miliband said "no-one is really in charge" and "a world without policemen is a very dangerous world".</p><p>He pointed to the US strike against Cuba and Russia's invasion of Ukraine as examples of what can happen when there are "no guardrails around the power of the most powerful".</p><p>Meanwhile, the United Nations, which is currently led by a caretaker secretary general , is "leaderless and rudderless", Miliband said.</p><p>He added that this caretaker leadership was part of a "void" that needed to be "filled urgently".</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cr8661pglw9go?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">01/02 07:42</span>
+    </div>
+
+    
+    <p class="title-ja">何十年もの間、この彫刻家は有名なグルジア人の顔を巨大な岩に彫刻してきました。</p>
+    <p class="title-en"><a href="https://www.npr.org/2027/01/01/nx-s1-6085668/for-decades-this-sculptor-has-carved-the-faces-of-famous-georgians-in-huge-boulders" target="_blank" rel="noopener">For decades, this sculptor has carved the faces of famous Georgians in huge boulders</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ジョージア共和国のロシアとの国境近くで、ある彫刻家が40年をかけて、著名な同胞の記念碑的な像を石に彫ってきた。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Near the Republic of Georgia's border with Russia, a sculptor has been spent 40 years carving monumental statues of his eminent countrymen in stone.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2027/01/01/nx-s1-6085668/for-decades-this-sculptor-has-carved-the-faces-of-famous-georgians-in-huge-boulders" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/02 05:03</span>
+    </div>
+
+    
+    <p class="title-ja">ロマの9歳少女殺害、ハンガリーに衝撃</p>
+    <p class="title-en"><a href="https://www.dw.com/en/murder-of-9-year-old-roma-girl-shocks-hungary/a-80332706?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Murder of 9-year-old Roma girl shocks Hungary</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ロマの子どもの恐ろしい殺害を受けて、ハンガリーのマジャル首相は反ジガニズムに立ち向かう政策立案者の責任について言及するようになった。</p><p>ハンガリー西部の村に家族とともに住んでいた9歳のバルバラちゃんは隣人に殺害されたようで、犯行の前日にエンドレVという名前のみの殺人容疑者がロマの人々とその隣人に対する人種差別的な殺害脅迫を投稿したと伝えられている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>投稿を見た後、少女の兄弟の1人が男性に対して警察に被害届を提出した。翌日、警察が自宅の呼び鈴を鳴らしたが、男性は応答しなかったか、不在だった。役員たちは立ち去った。</p><p>数時間後、エンドレVは狩猟用ライフルを持って隣人の家に侵入した。両親は娘と一緒にベッドに横たわってテレビを見ていました。 「彼は部屋のドアを開けて発砲した」と父親のラズロ・レラントさんはハンガリーのメディアに語った。 「私の小さなバーバラは頭を撃たれ、即死しました。」</p><p>このビデオを表示するには、JavaScript を有効にし、HTML5 ビデオをサポートする Web ブラウザへのアップグレードを検討してください。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The horrific murder of a Roma child has prompted Hungarian Prime Minister Magyar to address the responsibility of policymakers in confronting antiziganism.</p><p>Nine-year-old Barbara, who lived with her family in a village in western Hungary , appears to have been killed by her neighbor, and the day before the crime, the suspected murderer, named only as Endre V., reportedly posted racist death threats against Roma people and against his neighbors.</p><p>After seeing the posts, one of the girl's brothers filed a police report against the man. The police rang his doorbell the next day, but the man either didn't answer or wasn't home. The officers left.</p><p>Hours later, Endre V. broke into his neighbors' house, armed with a hunting rifle. The parents were lying on the bed with their daughter, watching TV. "He opened the door to the room and fired," the father, Laszlo Lerant, told Hungarian media. "My little Barbara was shot in the head; she died instantly."</p><p>To view this video please enable JavaScript, and consider upgrading to a web browser that supports HTML5 video</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/murder-of-9-year-old-roma-girl-shocks-hungary/a-80332706?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="mideast">中東</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/03 01:21</span>
+    </div>
+
+    
+    <p class="title-ja">米国とイスラエルの最近のイラン攻撃について私たちが知っていること</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ck9ddqxx042do?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">What we know about US and Israel's latest strikes on Iran</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>米国とイスラエルはイランに対する一連の攻撃を開始し、昨年2月に始まった戦争が再燃し、イラン政府も中東全域の国々を攻撃して対抗した。</p><p>ドナルド・トランプ米大統領は、イランが米国の政治指導者の暗殺を計画し、化学兵器や生物兵器を開発していると非難した。同氏は勝利をテヘランが決して核兵器を持たないことと定義した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>イランは、イラン全土の民間、経済、軍事施設を標的とした攻撃で１６１人が死亡したと発表した。最高指導者のモジタバ・ハメネイ師も標的となった。</p><p>イラン指導者らは「徹底した」対応を誓った。それ以来、彼らはイスラエルと地域の他の国々に対してミサイルとドローン攻撃を開始した。</p><p>これは、数か月にわたる圧力と外交が進展しなかった後に、両国間の重大な敵対関係が再開されたことを示している。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The US and Israel have launched a series of strikes on Iran, reigniting the war that began last February, with Tehran responding by attacking countries across the Middle East.</p><p>US President Donald Trump accused Iran of plotting to assassinate US political leaders and of developing chemical and biological weapons. He defined victory as Tehran never having a nuclear weapon.</p><p>Iran said 161 people had been killed in attacks targeting civilian, economic and military sites across Iran. Supreme Leader Mojtaba Khamenei was also targeted.</p><p>Iranian leaders vowed a "crushing" response. They have since launched missile and drone attacks against Israel and other countries in the region.</p><p>It marks the resumption of significant hostilities between the two sides after months of pressure and diplomacy failed to make headway.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ck9ddqxx042do?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/03 01:06</span>
+    </div>
+
+    
+    <p class="title-ja">なぜトランプ大統領は今になって対イラン戦争を再燃させたのか?</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/video/newsfeed/2027/1/2/why-has-trump-reignited-the-war-on-iran-now?traffic_source=rss" target="_blank" rel="noopener">Why has Trump reignited the war on Iran now?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>なぜトランプ大統領は今になって対イラン戦争を再燃させたのか?</p><p>ドナルド・トランプ米大統領は新年を米イスラエルによるイラン攻撃の再開で始め、「完全な勝利」が達成されるまで継続すると誓った。研究者のアリ・アクバル・ダレイニ氏は、攻撃のタイミングの背後にある 4 つの理由を分析します。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Why has Trump reignited the war on Iran now?</p><p>US President Donald Trump began the New Year with renewed US-Israeli strikes on Iran, vowing to continue until ‘total victory’ is achieved. Researcher Ali Akbar Dareini breaks down the four reasons behind the timing of the attacks.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/video/newsfeed/2027/1/2/why-has-trump-reignited-the-war-on-iran-now?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">01/03 00:07</span>
+    </div>
+
+    
+    <p class="title-ja">写真: 米国とイスラエルの攻撃の余波を見る</p>
+    <p class="title-en"><a href="https://www.npr.org/sections/the-picture-show/2027/01/02/nx-s1-6099738/photos-see-the-aftermath-of-u-s-israel-strikes" target="_blank" rel="noopener">Photos: See the aftermath of U.S.-Israel strikes</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエル軍は、イラン最高指導者モジタバ・ハメネイ師の故郷マシュハド市への攻撃を標的にしたと発表した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Israeli military says it targeted Iranian Supreme Leader Mojtaba Khamenei in a strike in his home city of Mashhad.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/sections/the-picture-show/2027/01/02/nx-s1-6099738/photos-see-the-aftermath-of-u-s-israel-strikes" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/02 23:03</span>
+    </div>
+
+    
+    <p class="title-ja">米国とイスラエルが攻撃する中、イラン人はより広範な戦争に備える</p>
+    <p class="title-en"><a href="https://www.dw.com/en/iranians-brace-for-wider-war-as-us-israel-strike/a-80335544?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Iranians brace for wider war as US, Israel strike</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>DWと電話で話したところ、2人のイラン人は会話を打ち切り、米国とイスラエルが土曜日早朝にイランへの攻撃を再開した際に爆発音が聞こえたと報告した。</p><p>二人とも怯えたように聞こえた。二人とも寝ていなかった。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>イランのさまざまな都市で、その夜にDWに話を聞いた4人は、新たな紛争とそれが自国にもたらす影響についてさまざまな程度の不安を表明した。</p><p>この最新の対立によって、自分たちの生活の多くを特徴づけていた戦争も平和もない長期状態がついに2026年に終結するのではないかと期待する人もいた。すでに経済的苦境、エネルギー不足、数カ月にわたる政治的不確実性に苦しんでいるイランの危機がさらに深まるのではないかと心配する人もいた。</p><p>テヘラン西方の都市カラジの住民は、攻撃開始直後にDWに対し、戦闘が再び起こることについては特に心配していないと語った。同氏は、これによって最終的にイランの政治的将来がある程度明確になることを期待した。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Talking to DW by phone, two Iranians broke off their conversations to report hearing explosions as the United States and Israel resumed strikes on Iran early on Saturday.</p><p>Both sounded frightened. Neither had slept.</p><p>Across different Iranian cities, four people who spoke to DW during the night expressed varying degrees of anxiety about the renewed conflict and its consequences for their country.</p><p>Some hoped this latest confrontation might finally end the prolonged state of neither war nor peace that characterized much of their lives in 2026. Others were worried it might deepen the crisis in Iran , which is already struggling with economic hardship, energy shortages and months of political uncertainty.</p><p>A resident of Karaj, a city west of Tehran, told DW shortly after the attacks began that he wasn't particularly worried about another round of fighting. He hoped it would finally bring some clarity to Iran's political future.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/iranians-brace-for-wider-war-as-us-israel-strike/a-80335544?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="asia">アジア・太平洋</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/02 23:49</span>
+    </div>
+
+    
+    <p class="title-ja">インドの遺失物刑事の奇妙な事件</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/features/longform/2027/1/2/the-curious-case-of-indias-lost-property-detective?traffic_source=rss" target="_blank" rel="noopener">The curious case of India’s lost property detective</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>インド、ニューデリー – 2022年の暑い夏の日、ニューデリー駅のホリデーシーズンの混雑の午前11時頃、背の高い大学生、プラセンジート・アグラワルさん（19歳）が、足を引きずりながらラケシュ・シャルマさんのオフィスに奇妙な頼み事をした。</p><p>彼はシャルマに靴を探すのを手伝ってもらいたかったのです。黒のスニーカー。特異。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>アグラワルさんは故郷から夜行列車に乗ってデリーに向かったが、途中、ある駅で誰かが誤って彼の靴の片方を履いたまま立ち去ってしまった。</p><p>「私は彼に、お金を出して新しい靴を買うように言いました」と、シャルマは笑いながら思い出します。</p><p>「それは不可能です」と身長1.91メートル（6フィート3インチ）のアグラワルさんは言った。 「私の靴の番号は 11 ～ 11.5 です。自分のサイズの靴はありません。」</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>New Delhi, India – At about 11am on a hot summer day in 2022, during the rush of the holiday season at New Delhi Railway Station, Prasenjeet Agrawal, 19, a tall college student, limped into Rakesh Sharma’s office with a strange request.</p><p>He wanted Sharma to help find his shoe. Black sneaker. Singular.</p><p>Agrawal had taken an overnight train to Delhi from his hometown, and en route, at some stop, someone mistakenly walked off wearing one of his shoes.</p><p>“I told him, take some money and buy a new pair,” recalls Sharma, laughing.</p><p>“That’s not possible,” said Agrawal, who is 1.91 metres (6ft 3in) tall. “My shoe number is 11-11.5. I don’t get shoes my size.”</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/features/longform/2027/1/2/the-curious-case-of-indias-lost-property-detective?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/02 11:33</span>
+    </div>
+
+    
+    <p class="title-ja">ミャンマーはクーデター以来最大のK-POPアーティストRainで新年を迎える</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ck9ddqyqg8gwo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Myanmar rings in new year with Rain, the biggest K-pop act to perform since the coup</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ミャンマー最大の都市ヤンゴンは、K-POPの喧騒と論争で新年を迎えた。</p><p>韓国のエンターテインメント界で最も有名な名前の1人であるRainは、洗練された動きと重低音のヒットでカウントダウンコンサートのステージに登場した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>彼の前には大勢のファンが集まり、貴重な機会を楽しんでいた。</p><p>ショーのキャンセルを求める声が高まる中、彼が現れるかどうかは何日も不透明だった。</p><p>しかし木曜日、彼は軍事クーデターにより民主的に選ばれたアウン・サン・スー・チー政権が崩壊した2021年以来、ミャンマーでパフォーマンスを行った最大のK-POPスターとなった。その後の内戦で数万人が死亡し、国内の一部では今も内戦が続いている。この国は主に敬遠されており、指導者らは重大な権利侵害で制裁を受けている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Myanmar's largest city, Yangon, rang in the new year with a dash of K-pop - and controversy.</p><p>Rain, one of the most recognisable names in Korean entertainment, took to the stage at a countdown concert with his sleek moves and bass-heavy hits.</p><p>In front of him was a sea of fans, relishing the rare opportunity.</p><p>For days, it had been unclear whether he would turn up as calls grew for him to cancel his show.</p><p>But on Thursday he became the biggest K-pop star to perform in Myanmar since 2021, when a military coup toppled Aung San Suu Kyi's democratically elected government. Tens of thousands have died in the civil war that followed, which still continues in parts of the country. The country has been largely shunned and its leaders sanctioned for grave rights abuses.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ck9ddqyqg8gwo?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">01/02 08:13</span>
+    </div>
+
+    
+    <p class="title-ja">インドのヒマラヤ山脈で雪崩により数十人が死亡</p>
+    <p class="title-en"><a href="https://www.npr.org/2027/01/01/nx-s1-6097335/avalanches-kill-dozens-in-the-indian-himalayas" target="_blank" rel="noopener">Avalanches kill dozens in the Indian Himalayas</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>今週、グレズ渓谷の人里離れた村が雪崩で埋もれ、数十人が死亡または行方不明になった。</p><p>NPR は、取材やインタビューに対して金銭を提供したり受け取ったりしません。そのような申し出や要求を行う者は、NPR の従業員ではなく、NPR を代表するものでもありません。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Dozens of people have died or gone missing after avalanches buried a remote village in the Gurez valley this week.</p><p>NPR does not offer or accept money for coverage or interviews. Anyone who makes such an offer or request is not an NPR employee and does not represent NPR.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2027/01/01/nx-s1-6097335/avalanches-kill-dozens-in-the-indian-himalayas" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/01 21:00</span>
+    </div>
+
+    
+    <p class="title-ja">日本はレアアースに対する中国の支配を打ち破ることができるのか？</p>
+    <p class="title-en"><a href="https://www.dw.com/en/can-japan-break-china-s-grip-on-rare-earths/a-80330758?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">Can Japan break China's grip on rare earths?</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>中国による日本の産業にとって重要な鉱物の輸出規制強化に対応して、日本はレアアースのサプライチェーン開発計画を強化している。</p><p>日本政府は12月25日、東京から南東約1,950キロ（1,211マイル）の南鳥島沖の海底鉱床からレアアースを抽出するため、2027年度に205億円（1億1,930万ユーロ、1億2,580万ドル）の補助金を承認した。その後、鉱物は太平洋の離島で精製されることになります。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>この支出は、日本が早ければ2031年にも商業生産を開始し、中国からの輸入から撤退することを目指しているため、今後5年間にすでに割り当てられている3,700億円に追加されるものである。</p><p>日本政府の決定は、主に半導体、エレクトロニクス、通信、先端軍事機器に主に使用される金属であるガリウムを大量に輸出するための規制を回避した疑いで、中国が日本企業2社に罰金を科したわずか2日後に下された。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Japan is stepping up plans to develop a rare earth supply chain in response to China 's tightening of export controls on minerals that are critical to Japanese industry.</p><p>The Japanese government approved 20.5 billion yen (€119.3 million, $125.8 million) on December 25 for fiscal 2027 to extract rare earth elements from seabed deposits off Minamitorishima, some 1,950 kilometers (1,211 miles) southeast of Tokyo. The minerals would then be refined on the remote Pacific island.</p><p>That spending is in addition to the 370 billion yen already earmarked for the next five years as Japan aims to begin commercial production as early as 2031 and wean the nation off Chinese imports .</p><p>Tokyo's decision came just two days after China fined two Japanese companies for allegedly circumventing regulations to export large amounts of gallium, a metal primarily used in semiconductors, electronics, telecommunications and advanced military equipment .</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/can-japan-break-china-s-grip-on-rare-earths/a-80330758?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="americas">米州</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">01/02 22:06</span>
+    </div>
+
+    
+    <p class="title-ja">トランプ大統領、イランへの新たな攻撃について記者会見</p>
+    <p class="title-en"><a href="https://www.npr.org/2027/01/02/nx-s1-6099132/trump-iran-attacks-news-conference" target="_blank" rel="noopener">Trump holds news conference on renewed attacks on Iran</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>イスラエルと連携してイランに対する攻撃が激化したことを受け、トランプ大統領は土曜朝記者会見を行った。この空爆により地域は厳戒態勢となり、日曜日に議会を掌握する予定の民主党議員らから厳しい批判を集めている。</p><p>マルコ・ルビオ国務長官とピート・ヘグセス国防長官とともに出席したトランプ大統領は、米国主導の最近のイラン攻撃は、前回の2026年2月28日の同国攻撃を「矮小化した」と述べ、「イランの核開発計画に極度の損害」を与えたと述べた。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>同氏は、大統領が休暇で滞在しているフロリダ州マール・ア・ラーゴでの記者会見で、「昨夜、私の命令により、米軍はイラン・イスラム共和国に対する大規模かつ壊滅的な攻撃を開始した。その目的は、この狂信的なテロ政権によってもたらされる脅威を解体し破壊することを目的としたものだ。彼らはまさに狂信的で非常に病んだ政権だ」と語った。大統領は冒頭の挨拶の後は席に留まらず、代わりに、以前駐国連大使を務めたマイク・ウォルツ新報道官に記者の質問を任せた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>President Trump held a news conference Saturday morning following escalated attacks against Iran in coordination with Israel. The strikes have put the region on high alert and drawn sharp criticism from Democratic lawmakers who are set to take control of Congress on Sunday.</p><p>Trump, who was joined by Secretary of State Marco Rubio and Defense Secretary Pete Hegseth, said the latest U.S.-led strikes on Iran "dwarfed" the previous Feb. 28, 2026, attacks on the country, which he said inflicted "extreme damage on Iran's nuclear program."</p><p>"Last night, on my orders, the United States military began massive and devastating strikes on the Islamic Republic of Iran, aimed at dismantling and demolishing the threat posed by this fanatical terrorist regime, and they are indeed a fanatical and very sick regime," he said during the press conference at Mar-a-Lago in Florida, where the president is staying for the holidays. The president did not stay after opening remarks, and instead left reporters' questions to his new press secretary, Mike Waltz, who previously served as U.S. ambassador to the U.N.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/2027/01/02/nx-s1-6099132/trump-iran-attacks-news-conference" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge npr">NPR</span>
+      <span class="story-time">01/02 12:38</span>
+    </div>
+
+    
+    <p class="title-ja">米国諜報機関が慎重な評価を示す中、キューバが空爆被害を示す</p>
+    <p class="title-en"><a href="https://www.npr.org/sections/the-picture-show/2027/01/01/nx-s1-6098709/cuba-drones-strikes-havana" target="_blank" rel="noopener">Cuba shows strike damage as U.S. intelligence offers cautious assessment</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ハバナがジャーナリストらに米国の攻撃による被害を示す中、米国諜報機関は、キューバが脅威にさらされた場合、無人機の能力を急速に拡大する可能性があるとしながらも、この計画に関する洞察が限定的であることを認めている。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>As Havana shows journalists damage from U.S. strikes, U.S. intelligence says Cuba could rapidly expand its drone capabilities if threatened, while acknowledging limited insight into the program.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.npr.org/sections/the-picture-show/2027/01/01/nx-s1-6098709/cuba-drones-strikes-havana" target="_blank" rel="noopener">
+      記事全文を読む(NPR) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/02 05:38</span>
+    </div>
+
+    
+    <p class="title-ja">ニューヨーク市でトラック爆発、8人負傷</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/ck3008qlzrg3o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Truck explosion in New York City injures eight people</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>マンハッタン区イーストビレッジ地区でトラックが爆発し、８人が負傷、うち２人が重傷を負った。</p><p>地元警察によると、ニューヨーク市での爆発は「トラック内の間に合わせのストーブに取り付けられたプロパンタンク」が原因とみられる。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>ニューヨーク市警察（NYPD）はXについて「現時点では爆発は偶発的であり、悪意のある意図があったという証拠はない」とし、「ストーブを操作していた人物はニューヨーク市警に拘留されている」と付け加えた。</p><p>爆発は東部標準時間11時32分（日本時間16時32分）頃に発生し、数ブロック離れた場所でも音が聞こえた。目撃者らは現場のBBC記者に対し、爆発は「近隣全体」を震撼させたと語った。</p><p>消防署のデービッド・シムズ次長は記者団に対し、救助隊が４分以内に現場に到着し、消防・救急隊員１３０人が出動したと述べた。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>A truck in the East Village neighbourhood of Manhattan has exploded, injuring eight people, two severely.</p><p>The explosion in New York City appeared to have been caused "by a propane tank attached to a makeshift stove inside the truck", according to local police.</p><p>"At this time, it appears that the explosion was accidental and there is no evidence of nefarious intent," the New York City Police Department (NYPD) wrote on X, adding: "The individual operating the stove is in NYPD custody."</p><p>The blast occurred around 11:32 EST (16:32 GMT) and could be heard several blocks away. Witnesses told BBC reporters at the scene that the explosion shook the "entire neighborhood".</p><p>Fire Department Assistant Chief David Sims told reporters that rescue crews arrived at the scene within four minutes and that 130 fire and ambulance workers were deployed.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/ck3008qlzrg3o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge dw">DW</span>
+      <span class="story-time">01/01 17:37</span>
+    </div>
+
+    
+    <p class="title-ja">米国、カナダの自動車と自動車部品への関税を引き上げ</p>
+    <p class="title-en"><a href="https://www.dw.com/en/us-raises-tariffs-on-canadian-vehicles-auto-parts/a-80329986?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">US raises tariffs on Canadian vehicles, auto parts</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ドナルド・トランプ米大統領は木曜日、カナダから輸入される自動車と自動車部品に対する関税を25％から35％に引き上げる命令を出し、北米の隣国である両国間の貿易摩擦はさらに激化した。</p><p>トランプ大統領はこの動きを発表し、カナダが数十年にわたり米国を利用してきたと非難した。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>木曜日に発表された声明の中で、トランプ大統領は「記録的な数字で米国関税を課すことがカナダの生活様式となっている」と主張した。</p><p>同氏はさらに、もし米国が自らの義務で応じなければ、「工場やプラントでの数兆ドル規模の建設工事は即座に中止され、わが国に入ってくる記録樹立企業はもはやここに存在することに興味を持たなくなるだろう」と付け加えた。</p><p>この関税は通商拡大法第232条に基づいて課され、米国連邦公報に通知が掲載された後に発効するが、施行日は明らかにされていない。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>US President Donald Trump on Thursday ordered an increase in tariffs on vehicles and auto parts imported from Canada , raising duties from 25% to 35%, further escalating trade tensions between the two North American neighbors.</p><p>Trump announced the move, accusing Canada of taking advantage of the United States for decades.</p><p>In a proclamation issued Thursday, Trump claimed that "charging the United States TARIFFS at record numbers has been a way of life in Canada."</p><p>He added that if the US did not respond with its own duties, "Trillions of Dollars of Construction work on Factories and Plants would immediately stop, and the Record Setting Business coming into our Country would no longer be interested in being here."</p><p>The tariffs will be imposed under Section 232 of the Trade Expansion Act and will take effect after a notice is published in the US Federal Register, however, the date of implementation has not been specified.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.dw.com/en/us-raises-tariffs-on-canadian-vehicles-auto-parts/a-80329986?maca=en-rss-en-world-4025-rdf" target="_blank" rel="noopener">
+      記事全文を読む(DW) →</a></span>
+  </article>
+  
+  
+  <h2 class="region-head" id="other">その他・国際</h2>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge aj">Al Jazeera</span>
+      <span class="story-time">01/03 00:31</span>
+    </div>
+
+    
+    <p class="title-ja">マンチェスター・シティ対トッテナム: プレミアリーグ – チーム、予想、ラインナップ</p>
+    <p class="title-en"><a href="https://www.aljazeera.com/sports/2027/1/2/manchester-city-tottenham-hotspur-premier-league-predictions-teams?traffic_source=rss" target="_blank" rel="noopener">Manchester City vs Tottenham: Premier League – teams, prediction, lineups</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>誰 : マンチェスター シティ vs トッテナム ホットスパー 内容 : イングランド プレミア リーグ 場所 : イングランド、マンチェスターのエティハド スタジアム 日時 : 日曜午後 4 時 30 分 (グリニッジ標準時 16 時 30 分)。フォロー方法: アルジャジーラ スポーツでは、ライブ テキスト解説ストリームの前に、グリニッジ標準時 13 時 30 分からすべての試合の模様をお届けします。</p><p>マンチェスター・シティは、勝ち点を落としてプレミアリーグの頂点から遠ざかったことの埋め合わせをしたいと考え、トッテナム・ホットスパーとのホームゲームで2027年の開幕を迎える。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>シティは火曜日、下位エバートンにスコアレスドローという惨敗を喫した後、王者アーセナルにプレッシャーをかけるチャンスを無駄にした。日曜日の試合が2026-2027シーズンの折り返し地点となる中、ガナーズとの勝ち点差は4点から6点に広がった。</p><p>エンツォ・マレスカ監督率いるチームは、プレミアリーグの財務規定への広範な違反でクラブに対する有罪判決を受けて以来、低迷しており、控訴で覆されない限り、厳しい減点ペナルティが科せられる可能性がある。</p><p>今年最初の試合で、マレスカはスパーズ側が順位表の下半分に位置する同じくイタリア人監督のロベルト・ディ・ゼルビと対戦し、シティが軌道に戻る絶好の機会を開く。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>Who : Manchester City vs Tottenham Hotspur What : English Premier League Where : Etihad Stadium in Manchester, England When : Sunday at 4:30pm (16:30 GMT). How to follow: Al Jazeera Sport will bring you all the build-up from 13:30 GMT before our live text commentary stream.</p><p>Manchester City kick off 2027 with a home game against Tottenham Hotspur, hoping to make amends for dropping points and slipping further away from the Premier League summit.</p><p>City wasted their chance to pile pressure on champions Arsenal after they were held to a dour goalless draw by lowly Everton on Tuesday. Their gap on the Gunners has increased from four points to six as Sunday’s game marks the halfway stage of the 2026-2027 season.</p><p>The form of Enzo Maresca’s team has suffered since a guilty verdict against the club on widespread breaches of Premier League financial rules, which could lead to a severe points penalty unless overturned on appeal.</p><p>In their first fixture of the year, Maresca meets fellow Italian manager Roberto Di Zerbi, whose Spurs side are in the bottom half of the table, thus opening up a golden opportunity for City to get back on track.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.aljazeera.com/sports/2027/1/2/manchester-city-tottenham-hotspur-premier-league-predictions-teams?traffic_source=rss" target="_blank" rel="noopener">
+      記事全文を読む(Al Jazeera) →</a></span>
+  </article>
+  
+  <article class="story">
+    <div class="story-meta">
+      <span class="badge bbc">BBC</span>
+      <span class="story-time">01/02 06:48</span>
+    </div>
+
+    
+    <p class="title-ja">竜巻と大雨がロサンゼルスを襲い、ローズボウルが初めて中断</p>
+    <p class="title-en"><a href="https://www.bbc.co.uk/news/articles/cw622g1xkmn2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">Rose Bowl halted for first time as tornado and heavy rain slam LA</a></p>
+    
+
+    
+    <div class="body-ja">
+      <p>ローズボウルは、元旦に数百万人が観戦する毎年恒例のアメリカンフットボールの試合だが、ロサンゼルス地域を襲う強力な嵐のため、初めて延期された。</p><p>大学フットボールで最も注目される試合の一つであるこの試合は、ローズパレードと花で覆われたフロートとともに土曜日に変更される。どちらのイベントも100年以上の歴史の中で天候により中止になったのは初めてのことだ。</p>
+    </div>
+    
+
+    
+    <details>
+      <summary>続きを読む</summary>
+      
+      <div class="more-ja">
+        <p>これは、ツイスターが地域を引き裂いた翌日の金曜日、国立気象局（NWS）がロサンゼルス郡に竜巻警報を発令したことを受けてのことだ。</p><p>水曜日に襲来して以来、強風と豪雨が混じった容赦ない嵐は破壊の跡を残している。</p><p>NWSは生命を脅かす状況について警告しており、金曜日の夕方まで洪水監視が続いている。嵐の写真やビデオには、住宅が鉄砲水に飲み込まれ、車両が道路に水浸しになっている様子が映っている。</p>
+      </div>
+      
+      
+      <p class="orig-label">Original (English)</p>
+      <div class="orig">
+        <p>The Rose Bowl, an annual American football match watched by millions on New Year's Day, has been postponed for the first time over a powerful storm clobbering the Los Angeles area.</p><p>The game, one of college football's most-watched, will be moved to Saturday, along with the Rose Parade and its floral-covered floats. It marks the first time either event had been moved due to weather in their more than 100-year history.</p><p>It comes as the National Weather Service (NWS) issued a tornado warning for Los Angeles County on Friday, one day after a twister tore through the area.</p><p>The relentless storm, with its mix of powerful winds and heavy rain, has left a trail of destruction since hitting on Wednesday.</p><p>A flood watch remains in effect throughout Friday evening, as the NWS warns of life-threatening conditions. Photos and videos from the storm have shown homes being swallowed by flash-floods and vehicles inundated with water on roads.</p>
+      </div>
+      
+    </details>
+    
+
+    <span class="read-more"><a href="https://www.bbc.co.uk/news/articles/cw622g1xkmn2o?at_medium=RSS&at_campaign=rss" target="_blank" rel="noopener">
+      記事全文を読む(BBC) →</a></span>
+  </article>
+  
+  
+</main>
+<footer>
+  このページは GitHub Actions により毎日19:00(JST)に自動生成されています。
+  日本語部分は記事冒頭を機械翻訳したもので、正確性は原文をご確認ください。<br>
+  出典:
+  <a href="https://www.bbc.com/news/world" target="_blank" rel="noopener">BBC</a> /
+  <a href="https://www.aljazeera.com/" target="_blank" rel="noopener">Al Jazeera</a> /
+  <a href="https://www.theguardian.com/world" target="_blank" rel="noopener">The Guardian</a> /
+  <a href="https://www.dw.com/en/" target="_blank" rel="noopener">DW</a> /
+  <a href="https://www.france24.com/en/" target="_blank" rel="noopener">France 24</a> /
+  <a href="https://www.npr.org/sections/world/" target="_blank" rel="noopener">NPR</a>
+</footer>
+
+<script>
+(function () {
+  var ARCHIVE_PREFIX = "";
+  var CURRENT_DATE = "2027-01-03";
+  var WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("side-overlay");
+  var btn = document.getElementById("menu-btn");
+  function closeSide() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  btn.addEventListener("click", function () {
+    sidebar.classList.toggle("open");
+    overlay.classList.toggle("show", sidebar.classList.contains("open"));
+  });
+  overlay.addEventListener("click", closeSide);
+
+  fetch(ARCHIVE_PREFIX + "list.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (dates) {
+      var box = document.getElementById("datelist");
+      box.innerHTML = "";
+      if (!dates.length) {
+        box.innerHTML = '<p class="side-note">アーカイブはまだありません</p>';
+        return;
+      }
+      var lastMonth = "";
+      dates.forEach(function (d, idx) {
+        var parts = d.split("-");
+        var y = parts[0], m = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+        var monthKey = y + "年" + m + "月";
+        if (monthKey !== lastMonth) {
+          var h = document.createElement("p");
+          h.className = "side-month";
+          h.textContent = monthKey;
+          box.appendChild(h);
+          lastMonth = monthKey;
+        }
+        var wd = WEEKDAYS[new Date(y + "-" + parts[1] + "-" + parts[2] + "T00:00:00").getDay()];
+        var a = document.createElement("a");
+        a.className = "date-link" + (d === CURRENT_DATE ? " active" : "");
+        a.href = ARCHIVE_PREFIX + d + ".html";
+        a.textContent = m + "/" + day + " (" + wd + ")" + (idx === 0 ? " ・最新" : "");
+        box.appendChild(a);
+      });
+    })
+    .catch(function () {
+      document.getElementById("datelist").innerHTML =
+        '<p class="side-note">一覧を読み込めませんでした</p>';
+    });
+})();
+</script>
+</body>
+</html>
